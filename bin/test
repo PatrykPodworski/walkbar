@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs the tests. With the Command Line Tools and no Xcode, SwiftPM does not find
+# the Swift Testing framework, so its paths are passed by hand.
+set -e
+cd "$(dirname "$0")/.."
+DEVELOPER="$(xcode-select -p)"
+case "$DEVELOPER" in
+  */CommandLineTools)
+    FRAMEWORKS="$DEVELOPER/Library/Developer/Frameworks"
+    LIBRARIES="$DEVELOPER/Library/Developer/usr/lib"
+    exec swift test -Xswiftc -F"$FRAMEWORKS" -Xlinker -F"$FRAMEWORKS" \
+      -Xlinker -rpath -Xlinker "$FRAMEWORKS" -Xlinker -rpath -Xlinker "$LIBRARIES" "$@"
+    ;;
+  *) exec swift test "$@" ;;
+esac

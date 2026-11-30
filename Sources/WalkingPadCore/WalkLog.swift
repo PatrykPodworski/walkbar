@@ -1,0 +1,233 @@
+import Foundation
+
+struct Counters: Equatable {
+    let seconds: Int
+    let distanceKm: Double
+    let steps: Int
+
+    func noneLower(than other: Counters) -> Bool {
+        seconds >= other.seconds && distanceKm >= other.distanceKm && steps >= other.steps
+    }
+}
+
+struct Walk: Equatable {
+    let startedAt: Instant
+    let endedAt: Instant
+    let counters: Counters
+
+    init(startedAt: Instant, endedAt: Instant, counters: Counters) {
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.counters = counters
+    }
+
+    init?(line: String) {
+        guard let record = JSON.parse(line),
+              let startedAt = (record["started_at"] as? String).flatMap(Timestamps.parse),
+              let endedAt = (record["ended_at"] as? String).flatMap(Timestamps.parse),
+              let seconds = record["seconds"] as? Int,
+              let distanceKm = record["distance_km"] as? Double,
+              let steps = record["steps"] as? Int
+        else { return nil }
+        self.init(
+            startedAt: startedAt, endedAt: endedAt,
+            counters: Counters(seconds: seconds, distanceKm: distanceKm, steps: steps)
+        )
+    }
+
+    /// Decides if counters seen after a gap in the link belong to this walk.
+    func resumes(with counters: Counters, at now: Instant) -> Bool {
+        if counters == self.counters {
+            return true
+        }
+        let sessionStarted = now.adding(seconds: -counters.seconds)
+        return counters.noneLower(than: self.counters) && sessionStarted < endedAt
+    }
+
+    func samplesFile(_ timestamps: Timestamps) -> String {
+        "\(WalkRecorder.samplesFolder)/\(timestamps.fileName(startedAt)).jsonl"
+    }
+
+    func totals(_ timestamps: Timestamps) -> [(String, JSON)] {
+        let seconds = Double(counters.seconds)
+        let steps = Double(counters.steps)
+        return [
+            ("started_at", .string(timestamps.text(startedAt))),
+            ("ended_at", .string(timestamps.text(endedAt))),
+            ("seconds", .int(counters.seconds)),
+            ("distance_km", .double(counters.distanceKm)),
+            ("steps", .int(counters.steps)),
+            ("elapsed_seconds", .int(Int(endedAt.seconds(since: startedAt).rounded()))),
+            ("avg_kmh", .double(rounded(counters.distanceKm / seconds * 3600, places: 2))),
+            ("steps_per_minute", .double(rounded(steps / seconds * 60, places: 1))),
+            ("stride_m", counters.steps == 0 ? .null : .double(rounded(counters.distanceKm * 1000 / steps, places: 2))),
+        ]
+    }
+
+    private func rounded(_ value: Double, places: Int) -> Double {
+        let scale = pow(10.0, Double(places))
+        return (value * scale).rounded(.toNearestOrEven) / scale
+    }
+}
+
+/// Keeps one summary line per walk in a JSONL file, and one samples file per walk.
+///
+/// The pad counts time, distance and steps per session. A walk is a run of
+/// samples in which no counter goes down. The samples file holds every sample
+/// that differs from the one before it, and the commands and link events
+/// between them. The summary line is calculated from the samples file.
+public final class WalkRecorder {
+    static let samplesFolder = "sessions"
+    static let minWalkSeconds = 60
+    static let saveIntervalSeconds = 30.0
+    static let commandMaxAgeSeconds = 30.0
+
+    public private(set) var lastError: Error?
+
+    private let path: URL
+    private let timestamps: Timestamps
+    private var device: [(String, String)] = []
+    private var walk: Walk?
+    private var saved: Walk?
+    private var events: [Event] = []
+    private var savedEvents = 0
+    private var lastSample: Event?
+    private var pendingCommands: [(sentAt: Instant, event: Event)] = []
+    private var previous: Counters?
+    private var linkWasLost = false
+
+    public init(path: URL, timeZone: TimeZone = .current) {
+        self.path = path
+        timestamps = Timestamps(timeZone: timeZone)
+        walk = WalkRecorder.lines(of: path).last.flatMap(Walk.init(line:))
+        saved = walk
+        if let walk {
+            let samples = path.deletingLastPathComponent().appendingPathComponent(walk.samplesFile(timestamps))
+            events = WalkRecorder.lines(of: samples).compactMap(Event.init(line:))
+        }
+        savedEvents = events.count
+        lastSample = events.last(where: WalkRecorder.isSample)
+    }
+
+    public func setDevice(_ device: [(String, String)]) {
+        self.device = device
+    }
+
+    public func command(at date: Date, name: String, kmh: Double) {
+        let now = Instant(date)
+        pendingCommands.append((now, .command(at: now, name: name, kmh: kmh)))
+    }
+
+    public func record(_ status: Status, frame: [UInt8], at date: Date) {
+        let now = Instant(date)
+        let at = now.wholeSecond
+        let counters = Counters(seconds: status.seconds, distanceKm: status.distanceKm, steps: status.steps)
+        let previous = self.previous
+        self.previous = counters
+        guard status.seconds > 0 else {
+            flush()
+            return
+        }
+        let sameWalk: Bool
+        if let previous {
+            sameWalk = previous.seconds > 0 && counters.noneLower(than: previous)
+        } else {
+            sameWalk = walk?.resumes(with: counters, at: at) ?? false
+        }
+        if let current = walk, sameWalk {
+            if counters != current.counters {
+                walk = Walk(startedAt: current.startedAt, endedAt: at, counters: counters)
+            }
+        } else {
+            flush()
+            walk = Walk(startedAt: at.adding(seconds: -status.seconds), endedAt: at, counters: counters)
+            events = []
+            savedEvents = 0
+            lastSample = nil
+            linkWasLost = false
+        }
+        addSample(status, frame: frame.hex, at: now)
+        if counters == previous || saveIsDue {
+            flush()
+        }
+    }
+
+    public func linkLost(at date: Date) {
+        if let previous, previous.seconds > 0 {
+            events.append(.link(at: Instant(date), lost: true))
+            linkWasLost = true
+        }
+        flush()
+        previous = nil
+    }
+
+    public func flush() {
+        guard let walk, walk.counters.seconds >= WalkRecorder.minWalkSeconds,
+              walk != saved || savedEvents < events.count
+        else { return }
+        do {
+            let samples = path.deletingLastPathComponent().appendingPathComponent(walk.samplesFile(timestamps))
+            try FileManager.default.createDirectory(at: samples.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let unsaved = events[savedEvents...].map { $0.json(timestamps).text + "\n" }.joined()
+            try WalkRecorder.append(unsaved, to: samples)
+            savedEvents = events.count
+
+            var lines = WalkRecorder.lines(of: path)
+            if let last = lines.last, Walk(line: last)?.startedAt == walk.startedAt {
+                lines.removeLast()
+            }
+            let summary = walk.totals(timestamps) + WalkSummary(events: events).json(timestamps) + [
+                ("device", .object(device.map { ($0.0, .string($0.1)) })),
+                ("samples_file", .string(walk.samplesFile(timestamps))),
+            ]
+            lines.append(JSON.object(summary).text)
+            try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: path, options: .atomic)
+            saved = walk
+            lastError = nil
+        } catch {
+            lastError = error
+        }
+    }
+
+    private func addSample(_ status: Status, frame: String, at now: Instant) {
+        if case .sample(_, let lastStatus, let lastFrame) = lastSample, lastStatus == status, lastFrame == frame {
+            return
+        }
+        if linkWasLost {
+            events.append(.link(at: now, lost: false))
+            linkWasLost = false
+        }
+        events += pendingCommands
+            .filter { now.seconds(since: $0.sentAt) <= WalkRecorder.commandMaxAgeSeconds }
+            .map(\.event)
+        pendingCommands = []
+        let sample = Event.sample(at: now, status: status, frame: frame)
+        events.append(sample)
+        lastSample = sample
+    }
+
+    private var saveIsDue: Bool {
+        guard let walk, let saved, saved.startedAt == walk.startedAt else { return true }
+        return walk.endedAt.seconds(since: saved.endedAt) >= WalkRecorder.saveIntervalSeconds
+    }
+
+    private static func isSample(_ event: Event) -> Bool {
+        if case .sample = event { return true }
+        return false
+    }
+
+    private static func lines(of file: URL) -> [String] {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return [] }
+        return text.split(separator: "\n").map(String.init)
+    }
+
+    private static func append(_ text: String, to file: URL) throws {
+        if !FileManager.default.fileExists(atPath: file.path) {
+            try Data().write(to: file)
+        }
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(text.utf8))
+    }
+}

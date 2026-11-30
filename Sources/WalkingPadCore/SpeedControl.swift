@@ -1,0 +1,54 @@
+/// Turns the panel's speed requests into command frames.
+public struct SpeedControl: Sendable {
+    public struct Nudge: Equatable, Sendable {
+        public let kmh: Double
+        public let frames: [[UInt8]]
+    }
+
+    public static let minKmh = 0.5
+    public static let maxKmh = 6.0
+    static let pendingSeconds = 15
+    static let targetSeconds = 6
+
+    private var pendingKmh: Double?
+    private var pendingUntil = Instant(milliseconds: 0)
+    private var targetKmh: Double?
+    private var targetUntil = Instant(milliseconds: 0)
+
+    public init() {}
+
+    public func isStarting(now: Instant) -> Bool {
+        pendingKmh != nil && now < pendingUntil
+    }
+
+    /// Returns the frames to send now. Speed 0 stops the belt.
+    public mutating func setSpeed(_ kmh: Double, status: Status, now: Instant) -> [[UInt8]] {
+        let kmh = kmh == 0 ? 0 : min(SpeedControl.maxKmh, max(SpeedControl.minKmh, kmh))
+        let plan = SpeedPlan(status: status, kmh: kmh)
+        pendingKmh = plan.pendingKmh
+        pendingUntil = now.adding(seconds: SpeedControl.pendingSeconds)
+        targetKmh = kmh
+        targetUntil = now.adding(seconds: SpeedControl.targetSeconds)
+        return plan.frames
+    }
+
+    /// Changes the speed of a running belt. Returns nil for a belt that does not run.
+    public mutating func nudge(_ delta: Double, status: Status, now: Instant) -> Nudge? {
+        guard status.isRunning else { return nil }
+        // The reported speed ramps toward the commanded speed, so a second nudge
+        // during the ramp must start from the commanded speed.
+        var base = status.speedKmh
+        if let targetKmh, targetKmh > 0, now < targetUntil {
+            base = targetKmh
+        }
+        let kmh = min(SpeedControl.maxKmh, max(SpeedControl.minKmh, ((base + delta) * 10).rounded() / 10))
+        return Nudge(kmh: kmh, frames: setSpeed(kmh, status: status, now: now))
+    }
+
+    /// Returns the frame of a speed that waited for the belt to run.
+    public mutating func statusReceived(_ status: Status, now: Instant) -> [[UInt8]] {
+        guard let kmh = pendingKmh, status.isRunning else { return [] }
+        pendingKmh = nil
+        return now < pendingUntil ? [Frame.setSpeed(kmh: kmh)] : []
+    }
+}
