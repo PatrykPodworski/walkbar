@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "WalkingPad",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v15)],
     targets: [
         .target(name: "WalkingPadCore"),
         .executableTarget(name: "WalkingPad", dependencies: ["WalkingPadCore"]),

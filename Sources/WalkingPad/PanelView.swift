@@ -28,20 +28,18 @@ struct PanelView: View {
                 stat("Steps", pad.status.map { String($0.steps) })
             }
 
-            Button(action: pad.stop) {
-                Text("Stop").font(.title3.bold()).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
-            .controlSize(.large)
-            .keyboardShortcut(.escape, modifiers: [])
-            .disabled(pad.status == nil)
+            Button("Stop", action: pad.stop)
+                .buttonStyle(StopButtonStyle())
+                .pointerOnHover()
+                .disabled(pad.status == nil)
 
             HStack {
                 Button { pad.nudge(-PanelView.nudgeKmh) } label: { Text("− 0.5").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.downArrow, modifiers: [])
+                    .pointerOnHover()
                 Button { pad.nudge(PanelView.nudgeKmh) } label: { Text("+ 0.5").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.upArrow, modifiers: [])
+                    .pointerOnHover()
             }
             .controlSize(.large)
             .disabled(!isRunning)
@@ -49,6 +47,7 @@ struct PanelView: View {
             HStack {
                 ForEach(PanelView.presetsKmh, id: \.self) { kmh in
                     Button { pad.setSpeed(Double(kmh)) } label: { Text("\(kmh)").frame(maxWidth: .infinity) }
+                        .pointerOnHover()
                 }
             }
             .controlSize(.large)
@@ -65,8 +64,10 @@ struct PanelView: View {
                     try? FileManager.default.createDirectory(at: Pad.logFolder, withIntermediateDirectories: true)
                     NSWorkspace.shared.open(Pad.logFolder)
                 }
+                .pointerOnHover()
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
+                    .pointerOnHover()
             }
             .buttonStyle(.link)
         }
@@ -95,5 +96,34 @@ struct PanelView: View {
     private static func time(_ seconds: Int) -> String {
         let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60)
         return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
+    }
+}
+
+/// The bordered prominent style loses its tint in a menu bar panel, so Stop draws its own red.
+private struct StopButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.title3.bold())
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 38)
+            .background(Color.red.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
+            .opacity(isEnabled ? 1 : 0.4)
+            .contentShape(Capsule())
+    }
+}
+
+private struct PointerOnHover: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.pointerStyle(isEnabled ? .link : nil)
+    }
+}
+
+extension View {
+    fileprivate func pointerOnHover() -> some View {
+        modifier(PointerOnHover())
     }
 }

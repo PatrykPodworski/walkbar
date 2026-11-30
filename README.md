@@ -11,7 +11,7 @@ bin/build-app
 open build/WalkingPad.app
 ```
 
-The build needs the Swift toolchain (Command Line Tools). Xcode is not needed. macOS asks once for Bluetooth access.
+The build needs the Swift toolchain (Command Line Tools) and macOS 15 or later. Xcode is not needed. macOS asks once for Bluetooth access.
 
 The app is signed ad hoc. After a rebuild, macOS can ask for Bluetooth access again.
 
@@ -22,7 +22,7 @@ Click the walking figure in the menu bar.
 - A preset button (2 to 6 km/h) starts the belt, or changes the speed when the belt runs.
 - `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
 - `Stop` stops the belt.
-- Keyboard, while the panel is open: `Esc` stops the belt. `↑` and `↓` change the speed. No key starts the belt.
+- Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts or stops the belt.
 
 The app accepts speeds from 0.5 to 6.0 km/h.
 

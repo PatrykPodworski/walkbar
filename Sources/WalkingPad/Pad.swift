@@ -1,5 +1,5 @@
+import AppKit
 import CoreBluetooth
-import Foundation
 import WalkingPadCore
 
 /// The Bluetooth link to the pad, its last status and the commands of the panel.
@@ -43,6 +43,11 @@ final class Pad: NSObject, ObservableObject {
     override init() {
         super.init()
         central = CBCentralManager(delegate: self, queue: .main)
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.recorder.flush() }
+        }
     }
 
     func setSpeed(_ kmh: Double) {
