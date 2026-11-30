@@ -1,0 +1,82 @@
+# WalkingPad
+
+A native macOS menu bar app that controls a KingSmith WalkingPad over Bluetooth. Built for the R2 Pro. The app is about 240 KB and links only system libraries.
+
+The pad accepts one Bluetooth connection. Close the KS Fit phone app first, or this app does not find the pad.
+
+## Build and run
+
+```sh
+bin/build-app
+open build/WalkingPad.app
+```
+
+The build needs the Swift toolchain (Command Line Tools). Xcode is not needed. macOS asks once for Bluetooth access.
+
+The app is signed ad hoc. After a rebuild, macOS can ask for Bluetooth access again.
+
+## Controls
+
+Click the walking figure in the menu bar.
+
+- A preset button (2 to 6 km/h) starts the belt, or changes the speed when the belt runs.
+- `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
+- `Stop` stops the belt.
+- Keyboard, while the panel is open: `Esc` stops the belt. `↑` and `↓` change the speed. No key starts the belt.
+
+The app accepts speeds from 0.5 to 6.0 km/h.
+
+## Walk log
+
+The KS Fit app does not record walks that this app controls, so the app keeps its own log in `~/Library/Application Support/WalkingPad/`.
+
+### `walks.jsonl`: one line per walk
+
+```json
+{"started_at": "2026-11-30T10:00:00+01:00", "ended_at": "2026-11-30T10:31:12+01:00",
+ "seconds": 1800, "distance_km": 2.01, "steps": 3120,
+ "elapsed_seconds": 1872, "avg_kmh": 4.02, "steps_per_minute": 104.0, "stride_m": 0.64, "max_kmh": 4.5,
+ "segments": [{"from": "…", "to": "…", "kmh": 4.0, "seconds": 900}],
+ "pauses": [{"from": "…", "to": "…", "seconds": 72}],
+ "commands": [{"at": "…", "command": "speed", "kmh": 4.0}],
+ "link_gaps": [{"from": "…", "to": "…", "seconds": 5}],
+ "device": {"manufacturer": "…", "model": "…", "hardware": "…", "software": "…"},
+ "samples_file": "sessions/20261130-100000.jsonl"}
+```
+
+- `seconds`, `distance_km` and `steps` are the pad's own counters. `seconds` is belt time. `elapsed_seconds` is clock time and includes pauses.
+- `segments` are the periods at one speed that lasted 5 seconds or more. Shorter periods are steps of a ramp.
+- `pauses` are the periods at speed 0 between two periods of movement.
+- `commands` are the commands from the panel: `speed`, `nudge` and `stop`. A speed change from the physical remote shows only in `segments`.
+- `device` describes the Bluetooth module of the pad.
+- A walk gets its line after 60 seconds. The app rewrites the line every 30 seconds and when the belt stops.
+- A new line starts when the pad resets its counters.
+
+### `sessions/<start>.jsonl`: the raw data of one walk
+
+One line per event, in time order. A status sample is stored only when it differs from the sample before it, so a stopped belt adds no lines.
+
+```json
+{"at": "2026-11-30T10:00:01.657+01:00", "type": "sample", "belt_state": 1, "speed_kmh": 4.5, "mode": 1, "seconds": 1, "distance_km": 0.0, "steps": 2, "frame": "f8a2…fd"}
+{"at": "2026-11-30T10:05:00.120+01:00", "type": "command", "command": "nudge", "kmh": 5.0}
+{"at": "2026-11-30T10:07:11.000+01:00", "type": "link", "state": "lost"}
+```
+
+`frame` is the full 20-byte status frame in hex. It keeps the bytes that the app does not parse.
+
+## Code
+
+- `Sources/WalkingPadCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary.
+- `Sources/WalkingPad`: the CoreBluetooth link (`Pad.swift`) and the SwiftUI panel.
+
+## Tests
+
+```sh
+bin/test
+```
+
+`Tests/WalkingPadCoreTests/Golden` holds the log files that the Python prototype of this app wrote for a set of scenarios. The tests run the same scenarios and compare the files byte for byte.
+
+## Protocol
+
+The pad uses the KingSmith protocol on Bluetooth service `FE00`: notifications on `FE01`, writes without response on `FE02`. The command bytes follow [ph4-walkingpad](https://github.com/ph4r05/ph4-walkingpad).

@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v13)],
     targets: [
         .target(name: "WalkingPadCore"),
+        .executableTarget(name: "WalkingPad", dependencies: ["WalkingPadCore"]),
         .testTarget(
             name: "WalkingPadCoreTests",
             dependencies: ["WalkingPadCore"],

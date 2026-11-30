@@ -1,0 +1,12 @@
+#!/bin/sh
+# Builds build/WalkingPad.app with the Swift toolchain alone. Xcode is not needed.
+set -e
+cd "$(dirname "$0")/.."
+swift build -c release --product WalkingPad -Xswiftc -Osize
+APP=build/WalkingPad.app
+mkdir -p "$APP/Contents/MacOS"
+cp Info.plist "$APP/Contents/Info.plist"
+cp .build/release/WalkingPad "$APP/Contents/MacOS/WalkingPad"
+strip -x "$APP/Contents/MacOS/WalkingPad"
+codesign --force --sign - "$APP"
+du -sh "$APP"

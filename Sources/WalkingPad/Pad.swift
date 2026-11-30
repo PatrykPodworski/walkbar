@@ -1,0 +1,215 @@
+import CoreBluetooth
+import Foundation
+import WalkingPadCore
+
+/// The Bluetooth link to the pad, its last status and the commands of the panel.
+@MainActor
+final class Pad: NSObject, ObservableObject {
+    static let logFolder = FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("WalkingPad")
+
+    @Published private(set) var status: Status?
+    @Published private(set) var isStarting = false
+    @Published private(set) var bluetoothMessage: String?
+    @Published private(set) var logMessage: String?
+
+    private static let service = CBUUID(string: "FE00")
+    private static let notifyCharacteristic = CBUUID(string: "FE01")
+    private static let writeCharacteristic = CBUUID(string: "FE02")
+    private static let deviceInformationService = CBUUID(string: "180A")
+    private static let deviceInformation: [(name: String, uuid: CBUUID)] = [
+        ("manufacturer", CBUUID(string: "2A29")),
+        ("model", CBUUID(string: "2A24")),
+        ("hardware", CBUUID(string: "2A27")),
+        ("software", CBUUID(string: "2A28")),
+    ]
+    /// The pad drops a command that arrives sooner than this after the previous one.
+    private static let commandGapSeconds = 0.69
+    private static let pollSeconds = 1.0
+
+    private let recorder = WalkRecorder(path: Pad.logFolder.appendingPathComponent("walks.jsonl"))
+    private var control = SpeedControl()
+    private var central: CBCentralManager!
+    private var peripheral: CBPeripheral?
+    private var writer: CBCharacteristic?
+    private var queue: [[UInt8]] = []
+    private var lastWrite = Date.distantPast
+    private var writeTask: Task<Void, Never>?
+    private var pollTask: Task<Void, Never>?
+    private var device: [String: String] = [:]
+    private var activity: NSObjectProtocol?
+
+    override init() {
+        super.init()
+        central = CBCentralManager(delegate: self, queue: .main)
+    }
+
+    func setSpeed(_ kmh: Double) {
+        command("speed", kmh)
+    }
+
+    func stop() {
+        queue.removeAll()
+        command("stop", 0)
+    }
+
+    func nudge(_ delta: Double) {
+        let now = Date()
+        guard let status, let nudge = control.nudge(delta, status: status, now: Instant(now)) else { return }
+        recorder.command(at: now, name: "nudge", kmh: nudge.kmh)
+        nudge.frames.forEach(send)
+    }
+
+    private func command(_ name: String, _ kmh: Double) {
+        guard let status else { return }
+        let now = Date()
+        let frames = control.setSpeed(kmh, status: status, now: Instant(now))
+        recorder.command(at: now, name: name, kmh: kmh)
+        frames.forEach(send)
+        isStarting = control.isStarting(now: Instant(now))
+    }
+
+    private func received(_ frame: [UInt8]) {
+        guard let status = Status(frame: frame) else { return }
+        let now = Date()
+        self.status = status
+        recorder.record(status, frame: frame, at: now)
+        control.statusReceived(status, now: Instant(now)).forEach(send)
+        isStarting = control.isStarting(now: Instant(now))
+        logMessage = recorder.lastError.map { "Walk log: \($0.localizedDescription)" }
+    }
+
+    private func linkReady() {
+        // Without an activity, App Nap delays the timers of an app that has no window.
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiatedAllowingIdleSystemSleep, reason: "Polls the WalkingPad every second"
+        )
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.poll()
+                try? await Task.sleep(for: .seconds(Pad.pollSeconds))
+            }
+        }
+    }
+
+    private func linkLost() {
+        pollTask?.cancel()
+        pollTask = nil
+        writeTask?.cancel()
+        writeTask = nil
+        queue.removeAll()
+        writer = nil
+        status = nil
+        isStarting = false
+        recorder.linkLost(at: Date())
+        if let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        }
+    }
+
+    private func poll() {
+        if queue.isEmpty {
+            send(Frame.askStatus)
+        }
+    }
+
+    private func send(_ frame: [UInt8]) {
+        queue.append(frame)
+        guard writeTask == nil else { return }
+        writeTask = Task { [weak self] in
+            while let self, !Task.isCancelled, !self.queue.isEmpty {
+                let wait = Pad.commandGapSeconds - Date().timeIntervalSince(self.lastWrite)
+                if wait > 0 {
+                    try? await Task.sleep(for: .seconds(wait))
+                }
+                guard !Task.isCancelled, let peripheral = self.peripheral, let writer = self.writer,
+                      !self.queue.isEmpty
+                else { break }
+                peripheral.writeValue(Data(self.queue.removeFirst()), for: writer, type: .withoutResponse)
+                self.lastWrite = Date()
+            }
+            if !Task.isCancelled {
+                self?.writeTask = nil
+            }
+        }
+    }
+}
+
+extension Pad: @preconcurrency CBCentralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if central.state == .poweredOn {
+            bluetoothMessage = nil
+            central.scanForPeripherals(withServices: [Pad.service])
+            return
+        }
+        switch central.state {
+        case .unauthorized: bluetoothMessage = "Allow Bluetooth for WalkingPad in System Settings."
+        case .poweredOff: bluetoothMessage = "Bluetooth is off."
+        case .unsupported: bluetoothMessage = "This Mac has no Bluetooth Low Energy."
+        default: bluetoothMessage = nil
+        }
+        peripheral = nil
+        linkLost()
+    }
+
+    func centralManager(
+        _ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+        advertisementData: [String: Any], rssi RSSI: NSNumber
+    ) {
+        guard self.peripheral == nil else { return }
+        self.peripheral = peripheral
+        peripheral.delegate = self
+        central.stopScan()
+        central.connect(peripheral)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        peripheral.discoverServices([Pad.service, Pad.deviceInformationService])
+    }
+
+    // A connect request has no timeout, so it waits until the pad is in range again.
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        linkLost()
+        central.connect(peripheral)
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        linkLost()
+        central.connect(peripheral)
+    }
+}
+
+extension Pad: @preconcurrency CBPeripheralDelegate {
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        for service in peripheral.services ?? [] {
+            peripheral.discoverCharacteristics(nil, for: service)
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        for characteristic in service.characteristics ?? [] {
+            if characteristic.uuid == Pad.notifyCharacteristic {
+                peripheral.setNotifyValue(true, for: characteristic)
+            } else if characteristic.uuid == Pad.writeCharacteristic {
+                writer = characteristic
+                linkReady()
+            } else if Pad.deviceInformation.contains(where: { $0.uuid == characteristic.uuid }) {
+                peripheral.readValue(for: characteristic)
+            }
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let value = characteristic.value else { return }
+        if characteristic.uuid == Pad.notifyCharacteristic {
+            received([UInt8](value))
+        } else if let entry = Pad.deviceInformation.first(where: { $0.uuid == characteristic.uuid }) {
+            device[entry.name] = String(decoding: value, as: UTF8.self).trimmingCharacters(in: ["\0", " "])
+            recorder.setDevice(Pad.deviceInformation.compactMap { entry in
+                device[entry.name].map { (entry.name, $0) }
+            })
+        }
+    }
+}
