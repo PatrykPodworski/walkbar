@@ -1,13 +1,27 @@
 import AppKit
 import CoreBluetooth
-import WalkingPadCore
+import WalkbarCore
 
 /// The Bluetooth link to the pad, its last status and the commands of the panel.
 @MainActor
 final class Pad: NSObject, ObservableObject {
     static let logFolder = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("WalkingPad")
+        .appendingPathComponent("Walkbar")
+
+    /// Moves the log folder of the app's former name to `logFolder`, so the walk log stays.
+    /// Returns the error of a failed move.
+    static func moveFormerLogFolder() -> Error? {
+        let files = FileManager.default
+        let former = logFolder.deletingLastPathComponent().appendingPathComponent("WalkingPad")
+        guard files.fileExists(atPath: former.path), !files.fileExists(atPath: logFolder.path) else { return nil }
+        do {
+            try files.moveItem(at: former, to: logFolder)
+            return nil
+        } catch {
+            return error
+        }
+    }
 
     @Published private(set) var status: Status?
     @Published private(set) var isStarting = false
@@ -28,7 +42,8 @@ final class Pad: NSObject, ObservableObject {
     private static let commandGapSeconds = 0.69
     private static let pollSeconds = 1.0
 
-    private let recorder = WalkRecorder(path: Pad.logFolder.appendingPathComponent("walks.jsonl"))
+    private let recorder: WalkRecorder
+    private let moveMessage: String?
     private var control = SpeedControl()
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -41,7 +56,10 @@ final class Pad: NSObject, ObservableObject {
     private var activity: NSObjectProtocol?
 
     override init() {
+        moveMessage = Pad.moveFormerLogFolder().map { "Walk log: \($0.localizedDescription)" }
+        recorder = WalkRecorder(path: Pad.logFolder.appendingPathComponent("walks.jsonl"))
         super.init()
+        logMessage = moveMessage
         central = CBCentralManager(delegate: self, queue: .main)
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
@@ -82,13 +100,13 @@ final class Pad: NSObject, ObservableObject {
         recorder.record(status, frame: frame, at: now)
         control.statusReceived(status, now: Instant(now)).forEach(send)
         isStarting = control.isStarting(now: Instant(now))
-        logMessage = recorder.lastError.map { "Walk log: \($0.localizedDescription)" }
+        logMessage = recorder.lastError.map { "Walk log: \($0.localizedDescription)" } ?? moveMessage
     }
 
     private func linkReady() {
         // Without an activity, App Nap delays the timers of an app that has no window.
         activity = ProcessInfo.processInfo.beginActivity(
-            options: .userInitiatedAllowingIdleSystemSleep, reason: "Polls the WalkingPad every second"
+            options: .userInitiatedAllowingIdleSystemSleep, reason: "Polls the pad every second"
         )
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -150,7 +168,7 @@ extension Pad: @preconcurrency CBCentralManagerDelegate {
             return
         }
         switch central.state {
-        case .unauthorized: bluetoothMessage = "Allow Bluetooth for WalkingPad in System Settings."
+        case .unauthorized: bluetoothMessage = "Allow Bluetooth for Walkbar in System Settings."
         case .poweredOff: bluetoothMessage = "Bluetooth is off."
         case .unsupported: bluetoothMessage = "This Mac has no Bluetooth Low Energy."
         default: bluetoothMessage = nil

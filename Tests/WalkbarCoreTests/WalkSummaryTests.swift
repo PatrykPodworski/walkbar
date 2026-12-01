@@ -1,5 +1,5 @@
 import Testing
-@testable import WalkingPadCore
+@testable import WalkbarCore
 
 // 2026-11-30T10:00:00+01:00
 private let start = Instant(milliseconds: 1_796_029_200_000)

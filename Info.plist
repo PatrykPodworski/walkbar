@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>local.walkingpad</string>
+    <string>ski.podwor.walkbar</string>
     <key>CFBundleName</key>
-    <string>WalkingPad</string>
+    <string>Walkbar</string>
     <key>CFBundleExecutable</key>
-    <string>WalkingPad</string>
+    <string>Walkbar</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -19,6 +19,6 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>WalkingPad controls your walking pad over Bluetooth.</string>
+    <string>Walkbar controls your KingSmith WalkingPad over Bluetooth.</string>
 </dict>
 </plist>

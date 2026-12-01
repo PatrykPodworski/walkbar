@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct WalkingPadApp: App {
+struct WalkbarApp: App {
     @StateObject private var pad = Pad()
 
     var body: some Scene {

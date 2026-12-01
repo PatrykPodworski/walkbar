@@ -1,5 +1,5 @@
 import Testing
-@testable import WalkingPadCore
+@testable import WalkbarCore
 
 private func bytes(_ hex: String) -> [UInt8] {
     let digits = Array(hex.filter { $0 != " " })
