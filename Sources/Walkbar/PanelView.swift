@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import WalkingPadCore
+import WalkbarCore
 
 struct PanelView: View {
     private static let presetsKmh = [2, 3, 4, 5, 6]
@@ -11,7 +11,7 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack {
-                Text("WalkingPad").font(.headline)
+                Text("Walkbar").font(.headline)
                 Spacer()
                 Text(stateLabel).foregroundStyle(isRunning ? Color.accentColor : .secondary)
             }

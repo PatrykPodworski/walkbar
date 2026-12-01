@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import WalkingPadCore
+@testable import WalkbarCore
 
 // The folders in `Golden` hold the files that the Python version of the walk log
 // wrote for these scenarios. Both versions must write the same bytes.
@@ -45,7 +45,7 @@ private func files(in folder: URL) -> [String: [String]] {
 }
 
 private func expectGolden(_ name: String, _ scenario: (URL) -> Void, location: SourceLocation = #_sourceLocation) throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkingpad-\(UUID().uuidString)")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
     scenario(folder.appendingPathComponent("walks.jsonl"))
@@ -83,7 +83,7 @@ private func recorder(_ path: URL) -> WalkRecorder {
     }
 
     @Test func theLineOfARunningWalkIsRewrittenEveryThirtySeconds() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkingpad-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let path = folder.appendingPathComponent("walks.jsonl")
         let recorder = recorder(path)

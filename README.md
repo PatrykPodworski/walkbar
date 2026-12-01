@@ -1,6 +1,6 @@
-# WalkingPad
+# Walkbar
 
-A native macOS menu bar app that controls a KingSmith WalkingPad over Bluetooth. Built for the R2 Pro. The app is about 240 KB and links only system libraries.
+A macOS menu bar app for KingSmith WalkingPad treadmills. Built for the R2 Pro. The app is about 240 KB and links only system libraries.
 
 The pad accepts one Bluetooth connection. Close the KS Fit phone app first, or this app does not find the pad.
 
@@ -8,12 +8,14 @@ The pad accepts one Bluetooth connection. Close the KS Fit phone app first, or t
 
 ```sh
 bin/build-app
-open build/WalkingPad.app
+open build/Walkbar.app
 ```
 
 The build needs the Swift toolchain (Command Line Tools) and macOS 15 or later. Xcode is not needed. macOS asks once for Bluetooth access.
 
 The app is signed ad hoc. After a rebuild, macOS can ask for Bluetooth access again.
+
+The app's bundle ID changed with its name, so macOS asks for Bluetooth access once more. The first launch moves an existing `~/Library/Application Support/WalkingPad` folder to `Walkbar`.
 
 ## Controls
 
@@ -28,7 +30,7 @@ The app accepts speeds from 0.5 to 6.0 km/h.
 
 ## Walk log
 
-The KS Fit app does not record walks that this app controls, so the app keeps its own log in `~/Library/Application Support/WalkingPad/`.
+The KS Fit app does not record walks that this app controls, so the app keeps its own log in `~/Library/Application Support/Walkbar/`.
 
 ### `walks.jsonl`: one line per walk
 
@@ -66,8 +68,8 @@ One line per event, in time order. A status sample is stored only when it differ
 
 ## Code
 
-- `Sources/WalkingPadCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary.
-- `Sources/WalkingPad`: the CoreBluetooth link (`Pad.swift`) and the SwiftUI panel.
+- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary.
+- `Sources/Walkbar`: the CoreBluetooth link (`Pad.swift`) and the SwiftUI panel.
 
 ## Tests
 
@@ -75,8 +77,12 @@ One line per event, in time order. A status sample is stored only when it differ
 bin/test
 ```
 
-`Tests/WalkingPadCoreTests/Golden` holds the log files that the Python prototype of this app wrote for a set of scenarios. The tests run the same scenarios and compare the files byte for byte.
+`Tests/WalkbarCoreTests/Golden` holds the log files that the Python prototype of this app wrote for a set of scenarios. The tests run the same scenarios and compare the files byte for byte.
 
 ## Protocol
 
-The pad uses the KingSmith protocol on Bluetooth service `FE00`: notifications on `FE01`, writes without response on `FE02`. The command bytes follow [ph4-walkingpad](https://github.com/ph4r05/ph4-walkingpad).
+The pad uses the KingSmith protocol on Bluetooth service `FE00`: notifications on `FE01`, writes without response on `FE02`. The command bytes follow [ph4-walkingpad](https://github.com/ph4r05/ph4-walkingpad) by Dušan Klinec (MIT license). This app uses that project's protocol knowledge and copies none of its code.
+
+## License and trademarks
+
+MIT, see [LICENSE](LICENSE). Walkbar is not affiliated with or endorsed by KingSmith or Garmin. WalkingPad and KingSmith are trademarks of Beijing KingSmith Technology Co., Ltd. Garmin and Garmin Connect are trademarks of Garmin Ltd.

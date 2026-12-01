@@ -2,14 +2,14 @@
 import PackageDescription
 
 let package = Package(
-    name: "WalkingPad",
+    name: "Walkbar",
     platforms: [.macOS(.v15)],
     targets: [
-        .target(name: "WalkingPadCore"),
-        .executableTarget(name: "WalkingPad", dependencies: ["WalkingPadCore"]),
+        .target(name: "WalkbarCore"),
+        .executableTarget(name: "Walkbar", dependencies: ["WalkbarCore"]),
         .testTarget(
-            name: "WalkingPadCoreTests",
-            dependencies: ["WalkingPadCore"],
+            name: "WalkbarCoreTests",
+            dependencies: ["WalkbarCore"],
             resources: [.copy("Golden")]
         ),
     ]
