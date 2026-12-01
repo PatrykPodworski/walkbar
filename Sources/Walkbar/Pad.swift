@@ -27,6 +27,7 @@ final class Pad: NSObject, ObservableObject {
     @Published private(set) var isStarting = false
     @Published private(set) var bluetoothMessage: String?
     @Published private(set) var logMessage: String?
+    @Published private(set) var kcal: Double?
 
     private static let service = CBUUID(string: "FE00")
     private static let notifyCharacteristic = CBUUID(string: "FE01")
@@ -58,6 +59,7 @@ final class Pad: NSObject, ObservableObject {
     override init() {
         moveMessage = Pad.moveFormerLogFolder().map { "Walk log: \($0.localizedDescription)" }
         recorder = WalkRecorder(path: Pad.logFolder.appendingPathComponent("walks.jsonl"))
+        recorder.body = BodyMetrics.stored
         super.init()
         logMessage = moveMessage
         central = CBCentralManager(delegate: self, queue: .main)
@@ -65,6 +67,11 @@ final class Pad: NSObject, ObservableObject {
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.recorder.flush() }
+        }
+        NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.bodyChanged() }
         }
     }
 
@@ -98,9 +105,17 @@ final class Pad: NSObject, ObservableObject {
         let now = Date()
         self.status = status
         recorder.record(status, frame: frame, at: now)
+        kcal = recorder.currentKcal()
         control.statusReceived(status, now: Instant(now)).forEach(send)
         isStarting = control.isStarting(now: Instant(now))
         logMessage = recorder.lastError.map { "Walk log: \($0.localizedDescription)" } ?? moveMessage
+    }
+
+    private func bodyChanged() {
+        let body = BodyMetrics.stored
+        guard body != recorder.body else { return }
+        recorder.body = body
+        kcal = recorder.currentKcal()
     }
 
     private func linkReady() {
@@ -124,6 +139,7 @@ final class Pad: NSObject, ObservableObject {
         queue.removeAll()
         writer = nil
         status = nil
+        kcal = nil
         isStarting = false
         recorder.linkLost(at: Date())
         if let activity {

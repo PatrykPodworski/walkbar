@@ -25,6 +25,7 @@ Click the walking figure in the menu bar.
 - `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
 - `Stop` stops the belt.
 - Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts or stops the belt.
+- `Settings` in the footer opens the height and weight fields. `Done` returns to the controls.
 
 The app accepts speeds from 0.5 to 6.0 km/h.
 
@@ -37,7 +38,7 @@ The KS Fit app does not record walks that this app controls, so the app keeps it
 ```json
 {"started_at": "2026-11-30T10:00:00+01:00", "ended_at": "2026-11-30T10:31:12+01:00",
  "seconds": 1800, "distance_km": 2.01, "steps": 3120,
- "elapsed_seconds": 1872, "avg_kmh": 4.02, "steps_per_minute": 104.0, "stride_m": 0.64, "max_kmh": 4.5,
+ "elapsed_seconds": 1872, "avg_kmh": 4.02, "steps_per_minute": 104.0, "stride_m": 0.64, "kcal": 250, "max_kmh": 4.5,
  "segments": [{"from": "…", "to": "…", "kmh": 4.0, "seconds": 900}],
  "pauses": [{"from": "…", "to": "…", "seconds": 72}],
  "commands": [{"at": "…", "command": "speed", "kmh": 4.0}],
@@ -47,6 +48,7 @@ The KS Fit app does not record walks that this app controls, so the app keeps it
 ```
 
 - `seconds`, `distance_km` and `steps` are the pad's own counters. `seconds` is belt time. `elapsed_seconds` is clock time and includes pauses.
+- `kcal` is the calories estimate. It is written only when height and weight are set in Settings.
 - `segments` are the periods at one speed that lasted 5 seconds or more. Shorter periods are steps of a ramp.
 - `pauses` are the periods at speed 0 between two periods of movement.
 - `commands` are the commands from the panel: `speed`, `nudge` and `stop`. A speed change from the physical remote shows only in `segments`.
@@ -65,6 +67,19 @@ One line per event, in time order. A status sample is stored only when it differ
 ```
 
 `frame` is the full 20-byte status frame in hex. It keeps the bytes that the app does not parse.
+
+## Calories
+
+The pad does not report calories. When height and weight are set in Settings, the app estimates them with the height-weight-speed (HWS) equation of Ludlow & Weyand 2016, J Appl Physiol 120(5):481 ([PMID 26679617](https://pubmed.ncbi.nlm.nih.gov/26679617/)):
+
+```text
+VO2  = 3.5 + 3.85 + 5.97 · V² / Ht     (ml O2 per kg per minute; V in m/s, Ht in m)
+kcal = VO2 · kg · minutes / 1000 · 5
+```
+
+- The estimate is gross: it includes the resting burn (3.5).
+- The estimate uses belt time, so pauses add nothing. A link gap adds the belt time that the pad counted during the gap, at the last known speed.
+- The panel shows the estimate for the current walk. Height and weight stay on this Mac, in the app's preferences.
 
 ## Code
 

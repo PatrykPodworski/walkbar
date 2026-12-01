@@ -83,6 +83,7 @@ public final class WalkRecorder {
     static let commandMaxAgeSeconds = 30.0
 
     public private(set) var lastError: Error?
+    public var body: BodyMetrics?
 
     private let path: URL
     private let timestamps: Timestamps
@@ -107,6 +108,12 @@ public final class WalkRecorder {
         }
         savedEvents = events.count
         lastSample = events.last(where: WalkRecorder.isSample)
+    }
+
+    /// The estimate for the walk the pad's counters show now.
+    public func currentKcal() -> Double? {
+        guard let body, walk != nil, let previous, previous.seconds > 0 else { return nil }
+        return Calories.kcal(events: events, body: body)
     }
 
     public func setDevice(_ device: [(String, String)]) {
@@ -176,7 +183,8 @@ public final class WalkRecorder {
             if let last = lines.last, Walk(line: last)?.startedAt == walk.startedAt {
                 lines.removeLast()
             }
-            let summary = walk.totals(timestamps) + WalkSummary(events: events).json(timestamps) + [
+            let kcal = body.map { [("kcal", JSON.int(Int(Calories.kcal(events: events, body: $0).rounded())))] } ?? []
+            let summary = walk.totals(timestamps) + kcal + WalkSummary(events: events).json(timestamps) + [
                 ("device", .object(device.map { ($0.0, .string($0.1)) })),
                 ("samples_file", .string(walk.samplesFile(timestamps))),
             ]
