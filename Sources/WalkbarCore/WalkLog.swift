@@ -22,16 +22,10 @@ struct Walk: Equatable {
     }
 
     init?(line: String) {
-        guard let record = JSON.parse(line),
-              let startedAt = (record["started_at"] as? String).flatMap(Timestamps.parse),
-              let endedAt = (record["ended_at"] as? String).flatMap(Timestamps.parse),
-              let seconds = record["seconds"] as? Int,
-              let distanceKm = record["distance_km"] as? Double,
-              let steps = record["steps"] as? Int
-        else { return nil }
+        guard let parsed = WalkLine(line: line) else { return nil }
         self.init(
-            startedAt: startedAt, endedAt: endedAt,
-            counters: Counters(seconds: seconds, distanceKm: distanceKm, steps: steps)
+            startedAt: parsed.startedAt, endedAt: parsed.endedAt,
+            counters: Counters(seconds: parsed.seconds, distanceKm: parsed.distanceKm, steps: parsed.steps)
         )
     }
 
@@ -70,6 +64,46 @@ struct Walk: Equatable {
     }
 }
 
+/// One line of `walks.jsonl`, with the values that other code reads.
+public struct WalkLine: Equatable, Sendable {
+    public let startedAt: Instant
+    public let endedAt: Instant
+    public let seconds: Int
+    public let distanceKm: Double
+    public let steps: Int
+    public let kcal: Int?
+    public let samplesFile: String?
+    public var garmin: GarminRecord?
+
+    public init?(line: String) {
+        guard let record = JSON.parse(line),
+              let startedAt = (record["started_at"] as? String).flatMap(Timestamps.parse),
+              let endedAt = (record["ended_at"] as? String).flatMap(Timestamps.parse),
+              let seconds = record["seconds"] as? Int,
+              let distanceKm = record["distance_km"] as? Double,
+              let steps = record["steps"] as? Int
+        else { return nil }
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.seconds = seconds
+        self.distanceKm = distanceKm
+        self.steps = steps
+        kcal = record["kcal"] as? Int
+        samplesFile = record["samples_file"] as? String
+        garmin = GarminRecord(record["garmin"])
+    }
+
+    public static func read(_ path: URL) -> [WalkLine] {
+        WalkRecorder.lines(of: path).compactMap(WalkLine.init(line:))
+    }
+
+    /// The events of the walk's samples file, which sits next to the log at `logFolder`.
+    public func events(logFolder: URL) -> [Event] {
+        guard let samplesFile else { return [] }
+        return WalkRecorder.events(of: logFolder.appendingPathComponent(samplesFile))
+    }
+}
+
 /// Keeps one summary line per walk in a JSONL file, and one samples file per walk.
 ///
 /// The pad counts time, distance and steps per session. A walk is a run of
@@ -96,15 +130,18 @@ public final class WalkRecorder {
     private var pendingCommands: [(sentAt: Instant, event: Event)] = []
     private var previous: Counters?
     private var linkWasLost = false
+    private var garmin: GarminRecord?
 
     public init(path: URL, timeZone: TimeZone = .current) {
         self.path = path
         timestamps = Timestamps(timeZone: timeZone)
-        walk = WalkRecorder.lines(of: path).last.flatMap(Walk.init(line:))
+        let last = WalkRecorder.lines(of: path).last
+        walk = last.flatMap(Walk.init(line:))
+        garmin = last.flatMap(WalkLine.init(line:))?.garmin
         saved = walk
         if let walk {
             let samples = path.deletingLastPathComponent().appendingPathComponent(walk.samplesFile(timestamps))
-            events = WalkRecorder.lines(of: samples).compactMap(Event.init(line:))
+            events = WalkRecorder.events(of: samples)
         }
         savedEvents = events.count
         lastSample = events.last(where: WalkRecorder.isSample)
@@ -152,6 +189,7 @@ public final class WalkRecorder {
             savedEvents = 0
             lastSample = nil
             linkWasLost = false
+            garmin = nil
         }
         addSample(status, frame: frame.hex, at: now)
         if counters == previous || saveIsDue {
@@ -166,6 +204,18 @@ public final class WalkRecorder {
         }
         flush()
         previous = nil
+    }
+
+    /// Sets or removes the `garmin` key of the line that starts at `startedAt`, and adds
+    /// `kcal` to a line that has none.
+    public func markPushed(startedAt: Instant, garmin: GarminRecord?, kcal: Int? = nil) throws {
+        var lines = WalkRecorder.lines(of: path)
+        guard let index = lines.firstIndex(where: { WalkLine(line: $0)?.startedAt == startedAt }) else { return }
+        lines[index] = WalkRecorder.line(lines[index], garmin: garmin, kcal: kcal)
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: path, options: .atomic)
+        if walk?.startedAt == startedAt {
+            self.garmin = garmin
+        }
     }
 
     public func flush() {
@@ -187,7 +237,7 @@ public final class WalkRecorder {
             let summary = walk.totals(timestamps) + kcal + WalkSummary(events: events).json(timestamps) + [
                 ("device", .object(device.map { ($0.0, .string($0.1)) })),
                 ("samples_file", .string(walk.samplesFile(timestamps))),
-            ]
+            ] + (garmin.map { [("garmin", $0.json)] } ?? [])
             lines.append(JSON.object(summary).text)
             try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: path, options: .atomic)
             saved = walk
@@ -224,7 +274,27 @@ public final class WalkRecorder {
         return false
     }
 
-    private static func lines(of file: URL) -> [String] {
+    /// Edits the text of a line, so that the order of its keys stays. The `garmin` key is
+    /// always the last one, and `kcal` goes before `max_kmh` as `flush()` writes it.
+    static func line(_ text: String, garmin: GarminRecord?, kcal: Int?) -> String {
+        var text = text
+        if let range = text.range(of: #", "garmin": {"#, options: .backwards) {
+            text = text[..<range.lowerBound] + "}"
+        }
+        if let kcal, JSON.parse(text)?["kcal"] == nil, let range = text.range(of: #", "max_kmh": "#) {
+            text.insert(contentsOf: #", "kcal": \#(kcal)"#, at: range.lowerBound)
+        }
+        if let garmin {
+            text = text.dropLast() + #", "garmin": "# + garmin.json.text + "}"
+        }
+        return text
+    }
+
+    static func events(of samples: URL) -> [Event] {
+        lines(of: samples).compactMap(Event.init(line:))
+    }
+
+    static func lines(of file: URL) -> [String] {
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return [] }
         return text.split(separator: "\n").map(String.init)
     }
