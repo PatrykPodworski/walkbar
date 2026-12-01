@@ -205,4 +205,32 @@ private func recorder(_ path: URL) -> WalkRecorder {
             walk(recorder(path), 1...60, stepsPerSecond: 0)
         }
     }
+
+    @Test func theLineHasTheCaloriesAfterTheStrideOnlyWithBodyMetrics() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("walks.jsonl")
+        let recorder = recorder(path)
+        walk(recorder, 1...60)
+        #expect(try String(contentsOf: path, encoding: .utf8).contains(#""stride_m": 0.5, "max_kmh": 3.0"#))
+        recorder.body = BodyMetrics(heightM: 1.75, weightKg: 70)
+        walk(recorder, 61...90)
+        #expect(try String(contentsOf: path, encoding: .utf8).contains(#""stride_m": 0.5, "kcal": 5, "max_kmh": 3.0"#))
+    }
+
+    @Test func theCurrentCaloriesNeedBodyMetricsAndAWalk() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder(folder.appendingPathComponent("walks.jsonl"))
+        recorder.body = BodyMetrics(heightM: 1.75, weightKg: 70)
+        #expect(recorder.currentKcal() == nil)
+        walk(recorder, 1...60)
+        let kcal = try #require(recorder.currentKcal())
+        #expect(abs(kcal - 3.4017) <= 0.0001)
+        recorder.body = nil
+        #expect(recorder.currentKcal() == nil)
+        recorder.body = BodyMetrics(heightM: 1.75, weightKg: 70)
+        recorder.record(status(0), frame: frame, at: at(70))
+        #expect(recorder.currentKcal() == nil)
+    }
 }

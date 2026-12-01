@@ -7,8 +7,21 @@ struct PanelView: View {
     private static let nudgeKmh = 0.5
 
     @ObservedObject var pad: Pad
+    @State private var showsSettings = false
 
     var body: some View {
+        Group {
+            if showsSettings {
+                SettingsView { showsSettings = false }
+            } else {
+                controls
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
+    }
+
+    private var controls: some View {
         VStack(spacing: 14) {
             HStack {
                 Text("Walkbar").font(.headline)
@@ -26,6 +39,7 @@ struct PanelView: View {
                 stat("Time", pad.status.map { PanelView.time($0.seconds) })
                 stat("Distance", pad.status.map { String(format: "%.2f km", $0.distanceKm) })
                 stat("Steps", pad.status.map { String($0.steps) })
+                stat("kcal", pad.kcal.map { String(Int($0.rounded())) })
             }
 
             Button("Stop", action: pad.stop)
@@ -65,14 +79,14 @@ struct PanelView: View {
                     NSWorkspace.shared.open(Pad.logFolder)
                 }
                 .pointerOnHover()
+                Button("Settings") { showsSettings = true }
+                    .pointerOnHover()
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .pointerOnHover()
             }
             .buttonStyle(.link)
         }
-        .padding(16)
-        .frame(width: 290)
     }
 
     private var isRunning: Bool {
@@ -123,7 +137,7 @@ private struct PointerOnHover: ViewModifier {
 }
 
 extension View {
-    fileprivate func pointerOnHover() -> some View {
+    func pointerOnHover() -> some View {
         modifier(PointerOnHover())
     }
 }
