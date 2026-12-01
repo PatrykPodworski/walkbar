@@ -28,6 +28,7 @@ final class Pad: NSObject, ObservableObject {
     @Published private(set) var bluetoothMessage: String?
     @Published private(set) var logMessage: String?
     @Published private(set) var kcal: Double?
+    @Published private(set) var garminMessage: String?
 
     private static let service = CBUUID(string: "FE00")
     private static let notifyCharacteristic = CBUUID(string: "FE01")
@@ -55,13 +56,17 @@ final class Pad: NSObject, ObservableObject {
     private var pollTask: Task<Void, Never>?
     private var device: [String: String] = [:]
     private var activity: NSObjectProtocol?
+    private var garminSync: GarminSync!
 
     override init() {
         moveMessage = Pad.moveFormerLogFolder().map { "Walk log: \($0.localizedDescription)" }
-        recorder = WalkRecorder(path: Pad.logFolder.appendingPathComponent("walks.jsonl"))
+        let logPath = Pad.logFolder.appendingPathComponent("walks.jsonl")
+        recorder = WalkRecorder(path: logPath)
         recorder.body = BodyMetrics.stored
         super.init()
         logMessage = moveMessage
+        garminSync = GarminSync(recorder: recorder, logPath: logPath) { [weak self] in self?.garminMessage = $0 }
+        garminSync.start()
         central = CBCentralManager(delegate: self, queue: .main)
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: .main
@@ -71,7 +76,7 @@ final class Pad: NSObject, ObservableObject {
         NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.bodyChanged() }
+            MainActor.assumeIsolated { self?.settingsChanged() }
         }
     }
 
@@ -111,11 +116,13 @@ final class Pad: NSObject, ObservableObject {
         logMessage = recorder.lastError.map { "Walk log: \($0.localizedDescription)" } ?? moveMessage
     }
 
-    private func bodyChanged() {
+    private func settingsChanged() {
         let body = BodyMetrics.stored
-        guard body != recorder.body else { return }
-        recorder.body = body
-        kcal = recorder.currentKcal()
+        if body != recorder.body {
+            recorder.body = body
+            kcal = recorder.currentKcal()
+        }
+        Task { await garminSync.sync() }
     }
 
     private func linkReady() {

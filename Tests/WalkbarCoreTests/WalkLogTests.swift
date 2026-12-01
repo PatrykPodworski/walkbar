@@ -234,3 +234,122 @@ private func recorder(_ path: URL) -> WalkRecorder {
         #expect(recorder.currentKcal() == nil)
     }
 }
+
+@Suite struct GarminKeyTests {
+    private let record = GarminRecord(activityId: 1001, seconds: 75)
+    private let suffix = #", "garmin": {"activity_id": 1001, "seconds": 75}}"#
+
+    private func lines(_ path: URL) throws -> [String] {
+        try String(contentsOf: path, encoding: .utf8).split(separator: "\n").map(String.init)
+    }
+
+    /// Three walks of 75 seconds, which start at 10:00:00, 10:01:40 and 10:03:20.
+    private func threeWalks(_ path: URL) -> WalkRecorder {
+        let recorder = recorder(path)
+        for offset in [0, 100, 200] {
+            walk(recorder, 1...75, offset: offset)
+            recorder.record(status(0), frame: frame, at: at(offset + 80))
+        }
+        return recorder
+    }
+
+    private func temporaryLog() -> (folder: URL, path: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
+        return (folder, folder.appendingPathComponent("walks.jsonl"))
+    }
+
+    @Test func markPushedSetsAndRemovesTheKeyOfAMiddleLine() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = threeWalks(path)
+        let before = try lines(path)
+        try recorder.markPushed(startedAt: Instant(at(100)), garmin: record)
+        let after = try lines(path)
+        #expect(after[0] == before[0])
+        #expect(after[1] == before[1].dropLast() + suffix)
+        #expect(after[2] == before[2])
+        try recorder.markPushed(startedAt: Instant(at(100)), garmin: nil)
+        #expect(try lines(path) == before)
+    }
+
+    @Test func markPushedSetsAndRemovesTheKeyOfTheLastLine() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = threeWalks(path)
+        let before = try lines(path)
+        try recorder.markPushed(startedAt: Instant(at(200)), garmin: record)
+        #expect(try lines(path) == before.dropLast() + [before[2].dropLast() + suffix])
+        try recorder.markPushed(startedAt: Instant(at(200)), garmin: GarminRecord(activityId: 1002, seconds: 75))
+        #expect(try lines(path)[2] == before[2].dropLast() + #", "garmin": {"activity_id": 1002, "seconds": 75}}"#)
+        try recorder.markPushed(startedAt: Instant(at(200)), garmin: nil)
+        #expect(try lines(path) == before)
+    }
+
+    @Test func markPushedAddsTheCaloriesToALineWithoutThem() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = threeWalks(path)
+        try recorder.markPushed(startedAt: Instant(at(0)), garmin: record, kcal: 5)
+        #expect(try lines(path)[0].contains(#""stride_m": 0.47, "kcal": 5, "max_kmh": 3.0"#))
+        #expect(try lines(path)[0].hasSuffix(suffix))
+        try recorder.markPushed(startedAt: Instant(at(0)), garmin: record, kcal: 7)
+        #expect(try lines(path)[0].contains(#""stride_m": 0.47, "kcal": 5, "max_kmh": 3.0"#))
+    }
+
+    @Test func aLaterFlushOfTheCurrentWalkKeepsTheKey() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder(path)
+        walk(recorder, 1...75)
+        try recorder.markPushed(startedAt: Instant(at(0)), garmin: record)
+        walk(recorder, 76...110)
+        recorder.flush()
+        let line = try #require(try lines(path).last)
+        #expect(line.contains(#""seconds": 110"#))
+        #expect(line.hasSuffix(suffix))
+    }
+
+    @Test func aRestartedRecorderKeepsTheKey() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = recorder(path)
+        walk(first, 1...75)
+        first.linkLost(at: at(76))
+        try first.markPushed(startedAt: Instant(at(0)), garmin: record)
+        let restarted = recorder(path)
+        walk(restarted, 90...120)
+        restarted.flush()
+        let lines = try lines(path)
+        #expect(lines.count == 1)
+        #expect(lines[0].contains(#""seconds": 120"#))
+        #expect(lines[0].hasSuffix(suffix))
+    }
+
+    @Test func aNewWalkHasNoKey() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder(path)
+        walk(recorder, 1...75)
+        try recorder.markPushed(startedAt: Instant(at(0)), garmin: record)
+        recorder.record(status(0), frame: frame, at: at(80))
+        walk(recorder, 1...61, offset: 100)
+        recorder.flush()
+        let lines = try lines(path)
+        #expect(lines.count == 2)
+        #expect(lines[0].hasSuffix(suffix))
+        #expect(!lines[1].contains("garmin"))
+        #expect(lines[1].contains(#""seconds": 61"#))
+    }
+
+    @Test func theLineReadsBackWithItsKey() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = threeWalks(path)
+        try recorder.markPushed(startedAt: Instant(at(100)), garmin: record)
+        let read = WalkLine.read(path)
+        #expect(read.map(\.garmin) == [nil, record, nil])
+        #expect(read.map(\.startedAt) == [Instant(at(0)), Instant(at(100)), Instant(at(200))])
+        #expect(read[1].samplesFile == "sessions/20261130-100140.jsonl")
+        #expect(read[1].events(logFolder: folder).count == 75)
+    }
+}

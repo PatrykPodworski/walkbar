@@ -67,7 +67,7 @@ struct PanelView: View {
             .controlSize(.large)
             .disabled(pad.status == nil)
 
-            if let message = pad.bluetoothMessage ?? pad.logMessage {
+            if let message = pad.bluetoothMessage ?? pad.logMessage ?? pad.garminMessage {
                 Text(message).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center)
             }
 

@@ -60,11 +60,43 @@ struct SettingsView: View {
 
             Divider()
 
+            GarminSection()
+
+            Divider()
+
             HStack {
                 Spacer()
                 Button("Done", action: done)
                     .pointerOnHover()
             }
+        }
+    }
+}
+
+private struct GarminSection: View {
+    static let installMessage =
+        "garmin-cli not found. Install it: uv tool install git+https://github.com/PatrykPodworski/garmin-cli"
+
+    @State private var isOn = GarminSetting.pushSince != nil
+    @State private var isLooking = true
+    @State private var garmin: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Garmin Connect").font(.subheadline.weight(.semibold))
+            Toggle("Push finished walks to Garmin Connect", isOn: $isOn)
+                .pointerOnHover()
+            if !isLooking {
+                Text(garmin?.path ?? GarminSection.installMessage)
+                    .font(.caption)
+                    .foregroundStyle(garmin == nil ? .red : .secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .onChange(of: isOn) { GarminSetting.set(isOn) }
+        .task {
+            garmin = await GarminCLI.find()
+            isLooking = false
         }
     }
 }

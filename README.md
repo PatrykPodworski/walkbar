@@ -1,6 +1,6 @@
 # Walkbar
 
-A macOS menu bar app for KingSmith WalkingPad treadmills. Built for the R2 Pro. The app is about 240 KB and links only system libraries.
+A macOS menu bar app for KingSmith WalkingPad treadmills. Built for the R2 Pro. The app is about 360 KB and links only system libraries.
 
 The pad accepts one Bluetooth connection. Close the KS Fit phone app first, or this app does not find the pad.
 
@@ -25,7 +25,7 @@ Click the walking figure in the menu bar.
 - `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
 - `Stop` stops the belt.
 - Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts or stops the belt.
-- `Settings` in the footer opens the height and weight fields. `Done` returns to the controls.
+- `Settings` in the footer opens the height and weight fields and the Garmin Connect push. `Done` returns to the controls.
 
 The app accepts speeds from 0.5 to 6.0 km/h.
 
@@ -55,6 +55,7 @@ The KS Fit app does not record walks that this app controls, so the app keeps it
 - `device` describes the Bluetooth module of the pad.
 - A walk gets its line after 60 seconds. The app rewrites the line every 30 seconds and when the belt stops.
 - A new line starts when the pad resets its counters.
+- `garmin` is on a walk that the app pushed to Garmin Connect: `{"activity_id": 1234567890, "seconds": 1800}`. `seconds` is the belt time at the push. The key is always the last one.
 
 ### `sessions/<start>.jsonl`: the raw data of one walk
 
@@ -81,10 +82,31 @@ kcal = VO2 · kg · minutes / 1000 · 5
 - The estimate uses belt time, so pauses add nothing. A link gap adds the belt time that the pad counted during the gap, at the last known speed.
 - The panel shows the estimate for the current walk. Height and weight stay on this Mac, in the app's preferences.
 
+## Garmin Connect
+
+The app can add each finished walk to Garmin Connect as a manual activity, through [garmin-cli](https://github.com/PatrykPodworski/garmin-cli). The push is off by default. When it is on, the app sends the walk's start, duration, distance and calories to Garmin.
+
+To turn it on:
+
+1. Install garmin-cli: `uv tool install git+https://github.com/PatrykPodworski/garmin-cli`.
+2. Run `garmin auth login` in a terminal.
+3. Set height and weight in Settings.
+4. Turn on "Push finished walks to Garmin Connect" in Settings. The app shows the path of the `garmin` program it found, or how to install it.
+
+The app looks for `garmin` in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, then asks the login shell. A menu bar app does not get the shell's variables, such as `GARMINTOKENS`, so garmin-cli uses its default token folder `~/.garminconnect`.
+
+- **Which walks.** Every walk in `walks.jsonl` that finished after the push was turned on. Walks that finished while the push was off are never pushed.
+- **When.** A walk is finished 10 minutes after the belt last moved, or at once when a newer walk starts. The app checks every minute and at launch.
+- **What.** The type is `walking` and the name is "Walking pad". The start is rounded down to the minute. The duration is the belt time, rounded up to whole minutes.
+- **Calories.** They are required, because Garmin's own estimate for a manual activity is far too low. Without height and weight, a finished walk waits, and the panel says "Set height and weight in Settings to push walks to Garmin." The walk is pushed when the values are set.
+- **A resumed walk.** When the belt moves again before the pad resets its counters, the walk continues on the same line. When it is finished again, the app deletes its earlier activity and pushes the whole walk. Garmin keeps one activity per walk.
+- **Errors.** A failed push shows `Garmin: <error>` in the panel until a push succeeds. The app tries the walk again after 15 minutes, and at the next launch.
+- **The log.** A pushed walk gets the `garmin` key in `walks.jsonl`.
+
 ## Code
 
-- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary.
-- `Sources/Walkbar`: the CoreBluetooth link (`Pad.swift`) and the SwiftUI panel.
+- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary, and the Garmin push plan and garmin-cli runner.
+- `Sources/Walkbar`: the CoreBluetooth link (`Pad.swift`), the Garmin sync loop (`GarminSync.swift`) and the SwiftUI panel.
 
 ## Tests
 
