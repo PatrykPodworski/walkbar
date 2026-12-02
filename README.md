@@ -23,6 +23,8 @@ Click the walking figure in the menu bar.
 
 - A preset button (2 to 6 km/h) starts the belt, or changes the speed when the belt runs.
 - `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
+- `Start` starts the belt at 2 km/h. It shows when the belt is stopped.
+- After a start, the button shows `Starting 4` to `Starting 1`. A click on it stops the start.
 - `Stop` stops the belt.
 - Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts or stops the belt.
 - `Settings` in the footer opens the height and weight fields and the Garmin Connect push. `Done` returns to the controls.
@@ -51,7 +53,7 @@ The KS Fit app does not record walks that this app controls, so the app keeps it
 - `kcal` is the calories estimate. It is written only when height and weight are set in Settings.
 - `segments` are the periods at one speed that lasted 5 seconds or more. Shorter periods are steps of a ramp.
 - `pauses` are the periods at speed 0 between two periods of movement.
-- `commands` are the commands from the panel: `speed`, `nudge` and `stop`. A speed change from the physical remote shows only in `segments`.
+- `commands` are the commands from the panel: `speed`, `start`, `nudge` and `stop`. A speed change from the physical remote shows only in `segments`.
 - `device` describes the Bluetooth module of the pad.
 - A walk gets its line after 60 seconds. The app rewrites the line every 30 seconds and when the belt stops.
 - A new line starts when the pad resets its counters.

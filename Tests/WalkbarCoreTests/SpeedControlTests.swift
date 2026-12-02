@@ -74,3 +74,57 @@ private func running(_ kmh: Double) -> Status {
         #expect(control.nudge(0.5, status: running(2.0), now: at(1))?.kmh == 2.5)
     }
 }
+
+private func at(milliseconds: Int) -> Instant {
+    Instant(milliseconds: start.milliseconds + milliseconds)
+}
+
+@Suite struct MainButtonTests {
+    @Test func withoutALinkTheButtonIsADisabledStop() {
+        #expect(SpeedControl().mainButton(status: nil, now: at(0)) == .stop(enabled: false))
+    }
+
+    @Test func aStoppedBeltShowsStartAndARunningBeltShowsStop() {
+        let control = SpeedControl()
+        #expect(control.mainButton(status: stopped(), now: at(0)) == .start)
+        #expect(control.mainButton(status: running(3.0), now: at(0)) == .stop(enabled: true))
+    }
+
+    @Test func aStartCountsDownThenShowsStopUntilTheWaitEnds() {
+        var control = SpeedControl()
+        _ = control.setSpeed(SpeedControl.startKmh, status: stopped(), now: at(0))
+        #expect(control.mainButton(status: stopped(), now: at(0)) == .starting(secondsLeft: 4))
+        #expect(control.mainButton(status: stopped(), now: at(milliseconds: 1_000)) == .starting(secondsLeft: 3))
+        #expect(control.mainButton(status: stopped(), now: at(milliseconds: 3_900)) == .starting(secondsLeft: 1))
+        #expect(control.mainButton(status: stopped(), now: at(4)) == .stop(enabled: true))
+        #expect(control.mainButton(status: stopped(), now: at(14)) == .stop(enabled: true))
+        #expect(control.mainButton(status: stopped(), now: at(15)) == .start)
+    }
+
+    @Test func aRunningBeltEndsTheCountdown() {
+        var control = SpeedControl()
+        _ = control.setSpeed(SpeedControl.startKmh, status: stopped(), now: at(0))
+        _ = control.statusReceived(running(0.8), now: at(2))
+        #expect(control.mainButton(status: running(0.8), now: at(2)) == .stop(enabled: true))
+    }
+
+    @Test func aStopDuringTheCountdownShowsStartAgain() {
+        var control = SpeedControl()
+        _ = control.setSpeed(SpeedControl.startKmh, status: stopped(), now: at(0))
+        _ = control.setSpeed(0, status: stopped(), now: at(1))
+        #expect(control.mainButton(status: stopped(), now: at(1)) == .start)
+    }
+
+    @Test func aPresetOnAStoppedBeltCountsDown() {
+        var control = SpeedControl()
+        _ = control.setSpeed(4.0, status: stopped(), now: at(0))
+        #expect(control.mainButton(status: stopped(), now: at(milliseconds: 1_500)) == .starting(secondsLeft: 3))
+        #expect(control.mainButton(status: stopped(), now: at(4)) == .stop(enabled: true))
+    }
+
+    @Test func aSpeedChangeOnARunningBeltDoesNotCountDown() {
+        var control = SpeedControl()
+        _ = control.setSpeed(4.0, status: running(3.0), now: at(0))
+        #expect(control.mainButton(status: running(3.0), now: at(0)) == .stop(enabled: true))
+    }
+}

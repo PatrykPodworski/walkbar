@@ -1,3 +1,10 @@
+/// The panel's main button: Stop, the countdown of a start, or Start.
+public enum MainButton: Equatable, Sendable {
+    case stop(enabled: Bool)
+    case starting(secondsLeft: Int)
+    case start
+}
+
 /// Turns the panel's speed requests into command frames.
 public struct SpeedControl: Sendable {
     public struct Nudge: Equatable, Sendable {
@@ -7,10 +14,13 @@ public struct SpeedControl: Sendable {
 
     public static let minKmh = 0.5
     public static let maxKmh = 6.0
+    public static let startKmh = 2.0
+    static let countdownSeconds = 4
     static let pendingSeconds = 15
     static let targetSeconds = 6
 
     private var pendingKmh: Double?
+    private var pendingSince = Instant(milliseconds: 0)
     private var pendingUntil = Instant(milliseconds: 0)
     private var targetKmh: Double?
     private var targetUntil = Instant(milliseconds: 0)
@@ -21,11 +31,26 @@ public struct SpeedControl: Sendable {
         pendingKmh != nil && now < pendingUntil
     }
 
+    /// The countdown is the app's own: the pad does not report its countdown to a start.
+    public func mainButton(status: Status?, now: Instant) -> MainButton {
+        guard let status else { return .stop(enabled: false) }
+        if status.isRunning { return .stop(enabled: true) }
+        guard isStarting(now: now) else { return .start }
+        let secondsPassed = (now.milliseconds - pendingSince.milliseconds) / 1000
+        if secondsPassed < SpeedControl.countdownSeconds {
+            return .starting(secondsLeft: SpeedControl.countdownSeconds - secondsPassed)
+        }
+        return .stop(enabled: true)
+    }
+
     /// Returns the frames to send now. Speed 0 stops the belt.
     public mutating func setSpeed(_ kmh: Double, status: Status, now: Instant) -> [[UInt8]] {
         let kmh = kmh == 0 ? 0 : min(SpeedControl.maxKmh, max(SpeedControl.minKmh, kmh))
         let plan = SpeedPlan(status: status, kmh: kmh)
         pendingKmh = plan.pendingKmh
+        if pendingKmh != nil {
+            pendingSince = now
+        }
         pendingUntil = now.adding(seconds: SpeedControl.pendingSeconds)
         targetKmh = kmh
         targetUntil = now.adding(seconds: SpeedControl.targetSeconds)

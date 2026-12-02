@@ -84,6 +84,14 @@ final class Pad: NSObject, ObservableObject {
         command("speed", kmh)
     }
 
+    func start() {
+        command("start", SpeedControl.startKmh)
+    }
+
+    func mainButton(at date: Date) -> MainButton {
+        control.mainButton(status: status, now: Instant(date))
+    }
+
     func stop() {
         queue.removeAll()
         command("stop", 0)
