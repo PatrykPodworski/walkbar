@@ -36,16 +36,22 @@ final class GarminSync {
     private let recorder: WalkRecorder
     private let logPath: URL
     private let show: (String?) -> Void
+    private let notify: (GarminNotice) -> Void
+    private var notices = GarminNotices()
     private var task: Task<Void, Never>?
     private var isSyncing = false
     private var failure: String?
     private var failedAt: [Instant: Date] = [:]
     private var unsaved: [Instant: Mark] = [:]
 
-    init(recorder: WalkRecorder, logPath: URL, show: @escaping (String?) -> Void) {
+    init(
+        recorder: WalkRecorder, logPath: URL, show: @escaping (String?) -> Void,
+        notify: @escaping (GarminNotice) -> Void
+    ) {
         self.recorder = recorder
         self.logPath = logPath
         self.show = show
+        self.notify = notify
     }
 
     func start() {
@@ -93,19 +99,32 @@ final class GarminSync {
                 garmin = await GarminCLI.find()
             }
             guard let garmin else {
-                failure = "Garmin: garmin-cli not found."
+                failed(walk, message: "garmin-cli not found.")
                 break
             }
+            post(notices.sending(walk))
             do {
                 try await push(walk, replacing: oldActivityId, body: body, garmin: garmin)
                 failure = nil
                 failedAt[walk.startedAt] = nil
+                post(notices.received(walk))
             } catch {
-                failure = "Garmin: " + ((error as? GarminFailure)?.message ?? error.localizedDescription)
+                failed(walk, message: (error as? GarminFailure)?.message ?? error.localizedDescription)
                 failedAt[walk.startedAt] = Date()
             }
         }
         show(failure ?? (actions.contains(.waitForBody) ? GarminSync.waitingMessage : nil))
+    }
+
+    private func failed(_ walk: WalkLine, message: String) {
+        failure = "Garmin: " + message
+        post(notices.failed(walk, message: message))
+    }
+
+    private func post(_ notice: GarminNotice?) {
+        if let notice {
+            notify(notice)
+        }
     }
 
     /// Deletes the walk's earlier activity first, and pushes only when that worked, so that

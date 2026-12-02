@@ -59,7 +59,7 @@ final class Pad: NSObject, ObservableObject {
     private var garminSync: GarminSync!
     private var linkNotices = LinkNotices()
     private var noticeTask: Task<Void, Never>?
-    private let notifier = LinkNotifier()
+    private let notifier = Notifier()
 
     override init() {
         moveMessage = Pad.moveFormerLogFolder().map { "Walk log: \($0.localizedDescription)" }
@@ -68,7 +68,11 @@ final class Pad: NSObject, ObservableObject {
         recorder.body = BodyMetrics.stored
         super.init()
         logMessage = moveMessage
-        garminSync = GarminSync(recorder: recorder, logPath: logPath) { [weak self] in self?.garminMessage = $0 }
+        garminSync = GarminSync(
+            recorder: recorder, logPath: logPath,
+            show: { [weak self] in self?.garminMessage = $0 },
+            notify: { [weak self] in self?.notifier.post($0) }
+        )
         garminSync.start()
         central = CBCentralManager(delegate: self, queue: .main)
         NotificationCenter.default.addObserver(
