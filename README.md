@@ -29,6 +29,10 @@ Click the walking figure in the menu bar.
 
 The app accepts speeds from 0.5 to 6.0 km/h.
 
+## Notifications
+
+The app notifies when the link to the pad is made or lost, after the change has lasted 5 seconds. The notifications are silent. macOS asks for permission at the first launch. Turn them off in System Settings > Notifications > Walkbar.
+
 ## Walk log
 
 The KS Fit app does not record walks that this app controls, so the app keeps its own log in `~/Library/Application Support/Walkbar/`.

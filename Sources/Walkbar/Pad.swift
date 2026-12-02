@@ -57,6 +57,9 @@ final class Pad: NSObject, ObservableObject {
     private var device: [String: String] = [:]
     private var activity: NSObjectProtocol?
     private var garminSync: GarminSync!
+    private var linkNotices = LinkNotices()
+    private var noticeTask: Task<Void, Never>?
+    private let notifier = LinkNotifier()
 
     override init() {
         moveMessage = Pad.moveFormerLogFolder().map { "Walk log: \($0.localizedDescription)" }
@@ -126,6 +129,7 @@ final class Pad: NSObject, ObservableObject {
     }
 
     private func linkReady() {
+        linkChanged(up: true)
         // Without an activity, App Nap delays the timers of an app that has no window.
         activity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Polls the pad every second"
@@ -139,6 +143,7 @@ final class Pad: NSObject, ObservableObject {
     }
 
     private func linkLost() {
+        linkChanged(up: false)
         pollTask?.cancel()
         pollTask = nil
         writeTask?.cancel()
@@ -152,6 +157,16 @@ final class Pad: NSObject, ObservableObject {
         if let activity {
             ProcessInfo.processInfo.endActivity(activity)
             self.activity = nil
+        }
+    }
+
+    private func linkChanged(up: Bool) {
+        guard linkNotices.linkChanged(up: up, now: Instant(Date())) else { return }
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(LinkNotices.settleSeconds))
+            guard !Task.isCancelled, let self, let notice = self.linkNotices.due(now: Instant(Date())) else { return }
+            self.notifier.post(notice)
         }
     }
 
