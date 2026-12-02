@@ -60,6 +60,10 @@ struct SettingsView: View {
 
             Divider()
 
+            MenuBarSection()
+
+            Divider()
+
             GarminSection()
 
             Divider()
@@ -69,6 +73,88 @@ struct SettingsView: View {
                 Button("Done", action: done)
                     .pointerOnHover()
             }
+        }
+    }
+}
+
+/// The `UserDefaults.standard` keys of the menu bar toggles.
+enum MenuBarKey {
+    static let icon = "menuBarIcon"
+    static let speed = "menuBarSpeed"
+    static let duration = "menuBarDuration"
+    static let distance = "menuBarDistance"
+    static let calories = "menuBarCalories"
+    static let steps = "menuBarSteps"
+    static let order = "menuBarOrder"
+    static let units = "menuBarUnits"
+}
+
+private struct MenuBarSection: View {
+    @AppStorage(MenuBarKey.icon) private var icon = MenuBarItem().icon
+    @AppStorage(MenuBarKey.speed) private var speed = MenuBarItem().speed
+    @AppStorage(MenuBarKey.duration) private var duration = MenuBarItem().duration
+    @AppStorage(MenuBarKey.distance) private var distance = MenuBarItem().distance
+    @AppStorage(MenuBarKey.calories) private var calories = MenuBarItem().calories
+    @AppStorage(MenuBarKey.steps) private var steps = MenuBarItem().steps
+    @AppStorage(MenuBarKey.order) private var storedOrder = MenuBarItem.stored(order: MenuBarItem().order)
+    @AppStorage(MenuBarKey.units) private var units = MenuBarItem().units
+
+    private var order: [MenuBarPart] { MenuBarItem.order(stored: storedOrder) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Menu bar").font(.subheadline.weight(.semibold))
+            Toggle("Icon", isOn: $icon).pointerOnHover()
+            ForEach(order, id: \.self) { part in
+                HStack {
+                    Toggle(part.title, isOn: isOn(part)).pointerOnHover()
+                    Spacer()
+                    moveButton(part, by: -1)
+                    moveButton(part, by: 1)
+                }
+            }
+            Toggle("Units", isOn: $units).pointerOnHover()
+            Text(
+                "The numbers show while the belt runs. The icon shows when no number does. The arrows change the order."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func isOn(_ part: MenuBarPart) -> Binding<Bool> {
+        switch part {
+        case .speed: $speed
+        case .duration: $duration
+        case .distance: $distance
+        case .calories: $calories
+        case .steps: $steps
+        }
+    }
+
+    private func moveButton(_ part: MenuBarPart, by offset: Int) -> some View {
+        let moved = MenuBarItem.moved(part, by: offset, in: order)
+        let direction = offset < 0 ? "up" : "down"
+        return Button {
+            storedOrder = MenuBarItem.stored(order: moved)
+        } label: {
+            Image(systemName: "chevron.\(direction)")
+        }
+        .buttonStyle(.borderless)
+        .pointerOnHover()
+        .disabled(moved == order)
+        .accessibilityLabel("Move \(part.title) \(direction)")
+    }
+}
+
+private extension MenuBarPart {
+    var title: String {
+        switch self {
+        case .speed: "Speed"
+        case .duration: "Duration"
+        case .distance: "Distance"
+        case .calories: "Calories"
+        case .steps: "Steps"
         }
     }
 }

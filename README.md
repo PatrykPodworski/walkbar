@@ -21,6 +21,8 @@ The app's bundle ID changed with its name, so macOS asks for Bluetooth access on
 
 Click the walking figure in the menu bar.
 
+Settings chooses what the menu bar item shows: the icon, the speed, the duration, the distance, the calories and the steps. The numbers show while the belt runs. The icon shows when no number does. The calories need height and weight. The arrows in Settings change the order of the numbers. Units adds the units to the numbers.
+
 - A preset button (2 to 6 km/h) starts the belt, or changes the speed when the belt runs.
 - `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
 - `Start` starts the belt at 2 km/h. It shows when the pad has reported a stopped belt for 2 seconds, and not within 2 seconds of a stop.
@@ -30,6 +32,10 @@ Click the walking figure in the menu bar.
 - `Settings` in the footer opens the height and weight fields and the Garmin Connect push. `Done` returns to the controls.
 
 The app accepts speeds from 0.5 to 6.0 km/h.
+
+## Notifications
+
+The app notifies when the link to the pad is made or lost, after the change has lasted 5 seconds. With the Garmin push on, the app also notifies when it sends a walk to Garmin Connect, and again when Garmin received it or the push failed. A walk that fails again on a retry does not notify again. The notifications are silent. macOS asks for permission at the first launch. Turn them off in System Settings > Notifications > Walkbar.
 
 ## Walk log
 
@@ -107,7 +113,7 @@ The app looks for `garmin` in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/loca
 
 ## Code
 
-- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary, and the Garmin push plan and garmin-cli runner.
+- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary, the menu bar text, and the Garmin push plan and garmin-cli runner.
 - `Sources/Walkbar`: the CoreBluetooth link (`Pad.swift`), the Garmin sync loop (`GarminSync.swift`) and the SwiftUI panel.
 
 ## Tests
