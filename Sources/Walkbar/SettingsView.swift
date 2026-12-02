@@ -4,27 +4,25 @@ import WalkbarCore
 /// A body value in `UserDefaults.standard`. A stored value outside the range counts as not set.
 struct BodyField {
     static let height = BodyField(
-        title: "Height", key: "heightM", unit: "m", range: 1.0...2.5, rangeMessage: "Enter 1.00–2.50 m"
+        title: "Height", key: "heightM", unit: "cm", input: .heightCm, rangeMessage: "Enter 100–250 cm"
     )
     static let weight = BodyField(
-        title: "Weight", key: "weightKg", unit: "kg", range: 30...300, rangeMessage: "Enter 30–300 kg"
+        title: "Weight", key: "weightKg", unit: "kg", input: .weightKg, rangeMessage: "Enter 30–300 kg"
     )
 
     let title: String
     let key: String
     let unit: String
-    let range: ClosedRange<Double>
+    let input: BodyInput
     let rangeMessage: String
 
     var stored: Double? {
-        guard let value = UserDefaults.standard.object(forKey: key) as? Double, range.contains(value) else { return nil }
+        guard let value = UserDefaults.standard.object(forKey: key) as? Double, input.holds(value) else { return nil }
         return value
     }
 
-    /// Accepts a comma or a point as the decimal separator.
     func value(_ text: String) -> Double? {
-        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
-            .flatMap { range.contains($0) ? $0 : nil }
+        input.stored(text)
     }
 
     /// Removes the stored value for an empty text, and keeps it for a text out of the range.
@@ -193,7 +191,7 @@ private struct BodyFieldRow: View {
 
     init(field: BodyField) {
         self.field = field
-        _text = State(initialValue: field.stored.map { $0.formatted(.number.grouping(.never)) } ?? "")
+        _text = State(initialValue: field.stored.map(field.input.text) ?? "")
     }
 
     var body: some View {
@@ -203,7 +201,7 @@ private struct BodyFieldRow: View {
                 TextField(field.title, text: $text)
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
-                Text(field.unit).foregroundStyle(.secondary).frame(width: 20, alignment: .leading)
+                Text(field.unit).foregroundStyle(.secondary).frame(width: 26, alignment: .leading)
             }
             if !text.trimmingCharacters(in: .whitespaces).isEmpty, field.value(text) == nil {
                 Text(field.rangeMessage)
