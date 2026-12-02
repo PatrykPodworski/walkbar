@@ -85,6 +85,7 @@ final class Pad: NSObject, ObservableObject {
     }
 
     func start() {
+        guard mainButton(at: Date()) == .start else { return }
         command("start", SpeedControl.startKmh)
     }
 

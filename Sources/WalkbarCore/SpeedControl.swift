@@ -1,7 +1,7 @@
 /// The panel's main button: Stop, the countdown of a start, or Start.
 public enum MainButton: Equatable, Sendable {
     case stop(enabled: Bool)
-    case starting(secondsLeft: Int)
+    case starting(secondsLeft: Int?)
     case start
 }
 
@@ -15,15 +15,15 @@ public struct SpeedControl: Sendable {
     public static let minKmh = 0.5
     public static let maxKmh = 6.0
     public static let startKmh = 2.0
-    static let countdownSeconds = 4
+    static let stopSettleSeconds = 2
     static let pendingSeconds = 15
     static let targetSeconds = 6
 
     private var pendingKmh: Double?
-    private var pendingSince = Instant(milliseconds: 0)
     private var pendingUntil = Instant(milliseconds: 0)
     private var targetKmh: Double?
     private var targetUntil = Instant(milliseconds: 0)
+    private var lastStopAt: Instant?
 
     public init() {}
 
@@ -31,15 +31,15 @@ public struct SpeedControl: Sendable {
         pendingKmh != nil && now < pendingUntil
     }
 
-    /// The countdown is the app's own: the pad does not report its countdown to a start.
+    /// State 0 can arrive while the belt still slows down, so Start waits for speed 0
+    /// and for a short time after a stop.
     public func mainButton(status: Status?, now: Instant) -> MainButton {
         guard let status else { return .stop(enabled: false) }
+        if let countdown = status.countdown { return .starting(secondsLeft: countdown) }
         if status.isRunning { return .stop(enabled: true) }
-        guard isStarting(now: now) else { return .start }
-        let secondsPassed = (now.milliseconds - pendingSince.milliseconds) / 1000
-        if secondsPassed < SpeedControl.countdownSeconds {
-            return .starting(secondsLeft: SpeedControl.countdownSeconds - secondsPassed)
-        }
+        if isStarting(now: now) { return .starting(secondsLeft: nil) }
+        let settled = lastStopAt.map { now.seconds(since: $0) >= Double(SpeedControl.stopSettleSeconds) } ?? true
+        if status.isIdle, status.speedKmh == 0, settled { return .start }
         return .stop(enabled: true)
     }
 
@@ -48,8 +48,8 @@ public struct SpeedControl: Sendable {
         let kmh = kmh == 0 ? 0 : min(SpeedControl.maxKmh, max(SpeedControl.minKmh, kmh))
         let plan = SpeedPlan(status: status, kmh: kmh)
         pendingKmh = plan.pendingKmh
-        if pendingKmh != nil {
-            pendingSince = now
+        if kmh == 0 {
+            lastStopAt = now
         }
         pendingUntil = now.adding(seconds: SpeedControl.pendingSeconds)
         targetKmh = kmh

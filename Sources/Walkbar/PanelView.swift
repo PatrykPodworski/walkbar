@@ -50,9 +50,11 @@ struct PanelView: View {
                 Button { pad.nudge(-PanelView.nudgeKmh) } label: { Text("− 0.5").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.downArrow, modifiers: [])
                     .pointerOnHover()
+                    .focusable(false)
                 Button { pad.nudge(PanelView.nudgeKmh) } label: { Text("+ 0.5").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.upArrow, modifiers: [])
                     .pointerOnHover()
+                    .focusable(false)
             }
             .controlSize(.large)
             .disabled(!isRunning)
@@ -61,6 +63,7 @@ struct PanelView: View {
                 ForEach(PanelView.presetsKmh, id: \.self) { kmh in
                     Button { pad.setSpeed(Double(kmh)) } label: { Text("\(kmh)").frame(maxWidth: .infinity) }
                         .pointerOnHover()
+                        .focusable(false)
                 }
             }
             .controlSize(.large)
@@ -78,11 +81,14 @@ struct PanelView: View {
                     NSWorkspace.shared.open(Pad.logFolder)
                 }
                 .pointerOnHover()
+                .focusable(false)
                 Button("Settings") { showsSettings = true }
                     .pointerOnHover()
+                    .focusable(false)
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .pointerOnHover()
+                    .focusable(false)
             }
             .buttonStyle(.link)
         }
@@ -95,15 +101,18 @@ struct PanelView: View {
             Button("Stop", action: pad.stop)
                 .buttonStyle(CapsuleButtonStyle(color: .red))
                 .pointerOnHover()
+                .focusable(false)
                 .disabled(!enabled)
         case .starting(let secondsLeft):
-            Button("Starting \(secondsLeft)", action: pad.stop)
+            Button(secondsLeft.map { "Starting \($0)" } ?? "Starting", action: pad.stop)
                 .buttonStyle(CapsuleButtonStyle(color: .gray))
                 .pointerOnHover()
+                .focusable(false)
         case .start:
             Button("Start", action: pad.start)
                 .buttonStyle(CapsuleButtonStyle(color: .green))
                 .pointerOnHover()
+                .focusable(false)
         }
     }
 
@@ -114,7 +123,8 @@ struct PanelView: View {
     private var stateLabel: String {
         guard pad.status != nil else { return "Not connected" }
         if isRunning { return "Running" }
-        return pad.isStarting ? "Starting…" : "Stopped"
+        if case .starting = pad.mainButton(at: Date()) { return "Starting…" }
+        return "Stopped"
     }
 
     private func stat(_ title: String, _ value: String?) -> some View {
