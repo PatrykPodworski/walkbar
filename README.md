@@ -33,7 +33,7 @@ The app accepts speeds from 0.5 to 6.0 km/h.
 
 ## Notifications
 
-The app notifies when the link to the pad is made or lost, after the change has lasted 5 seconds. The notifications are silent. macOS asks for permission at the first launch. Turn them off in System Settings > Notifications > Walkbar.
+The app notifies when the link to the pad is made or lost, after the change has lasted 5 seconds. With the Garmin push on, the app also notifies when it sends a walk to Garmin Connect, and again when Garmin received it or the push failed. A walk that fails again on a retry does not notify again. The notifications are silent. macOS asks for permission at the first launch. Turn them off in System Settings > Notifications > Walkbar.
 
 ## Walk log
 

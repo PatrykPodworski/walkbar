@@ -47,6 +47,11 @@ public enum GarminPush {
         }
     }
 
+    /// The walk's belt time in whole minutes, rounded up, as it goes to Garmin.
+    public static func minutes(_ walk: WalkLine) -> Int {
+        (walk.seconds + 59) / 60
+    }
+
     /// The arguments of `garmin activity create` for the walk. The start is rounded down to
     /// the minute and the belt time up to the next whole minute.
     public static func addArguments(walk: WalkLine, kcal: Int, timeZone: TimeZone = .current) -> [String] {
@@ -60,7 +65,7 @@ public enum GarminPush {
         )
         return [
             "activity", "create", "--type", activityType, "--name", activityName, "--start", start,
-            "--duration", String((walk.seconds + 59) / 60),
+            "--duration", String(minutes(walk)),
             "--distance", String(format: "%.2f", walk.distanceKm),
             "--calories", String(kcal),
         ]
