@@ -91,6 +91,15 @@ final class Pad: NSObject, ObservableObject {
         command("speed", kmh)
     }
 
+    func start() {
+        guard mainButton(at: Date()) == .start else { return }
+        command("start", SpeedControl.startKmh)
+    }
+
+    func mainButton(at date: Date) -> MainButton {
+        control.mainButton(status: status, now: Instant(date))
+    }
+
     func stop() {
         queue.removeAll()
         command("stop", 0)
@@ -157,6 +166,7 @@ final class Pad: NSObject, ObservableObject {
         status = nil
         kcal = nil
         isStarting = false
+        control.linkLost()
         recorder.linkLost(at: Date())
         if let activity {
             ProcessInfo.processInfo.endActivity(activity)

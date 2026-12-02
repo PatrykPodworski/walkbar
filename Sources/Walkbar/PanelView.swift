@@ -42,18 +42,19 @@ struct PanelView: View {
                 stat("kcal", pad.kcal.map { String(Int($0.rounded())) })
             }
 
-            Button("Stop", action: pad.stop)
-                .buttonStyle(StopButtonStyle())
-                .pointerOnHover()
-                .disabled(pad.status == nil)
+            TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                mainButton(pad.mainButton(at: context.date))
+            }
 
             HStack {
                 Button { pad.nudge(-PanelView.nudgeKmh) } label: { Text("− 0.5").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.downArrow, modifiers: [])
                     .pointerOnHover()
+                    .focusable(false)
                 Button { pad.nudge(PanelView.nudgeKmh) } label: { Text("+ 0.5").frame(maxWidth: .infinity) }
                     .keyboardShortcut(.upArrow, modifiers: [])
                     .pointerOnHover()
+                    .focusable(false)
             }
             .controlSize(.large)
             .disabled(!isRunning)
@@ -62,6 +63,7 @@ struct PanelView: View {
                 ForEach(PanelView.presetsKmh, id: \.self) { kmh in
                     Button { pad.setSpeed(Double(kmh)) } label: { Text("\(kmh)").frame(maxWidth: .infinity) }
                         .pointerOnHover()
+                        .focusable(false)
                 }
             }
             .controlSize(.large)
@@ -79,13 +81,38 @@ struct PanelView: View {
                     NSWorkspace.shared.open(Pad.logFolder)
                 }
                 .pointerOnHover()
+                .focusable(false)
                 Button("Settings") { showsSettings = true }
                     .pointerOnHover()
+                    .focusable(false)
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
                     .pointerOnHover()
+                    .focusable(false)
             }
             .buttonStyle(.link)
+        }
+    }
+
+    @ViewBuilder
+    private func mainButton(_ state: MainButton) -> some View {
+        switch state {
+        case .stop(let enabled):
+            Button("Stop", action: pad.stop)
+                .buttonStyle(CapsuleButtonStyle(color: .red))
+                .pointerOnHover()
+                .focusable(false)
+                .disabled(!enabled)
+        case .starting(let secondsLeft):
+            Button(secondsLeft.map { "Starting \($0)" } ?? "Starting", action: pad.stop)
+                .buttonStyle(CapsuleButtonStyle(color: .gray))
+                .pointerOnHover()
+                .focusable(false)
+        case .start:
+            Button("Start", action: pad.start)
+                .buttonStyle(CapsuleButtonStyle(color: .green))
+                .pointerOnHover()
+                .focusable(false)
         }
     }
 
@@ -96,7 +123,8 @@ struct PanelView: View {
     private var stateLabel: String {
         guard pad.status != nil else { return "Not connected" }
         if isRunning { return "Running" }
-        return pad.isStarting ? "Starting…" : "Stopped"
+        if case .starting = pad.mainButton(at: Date()) { return "Starting…" }
+        return "Stopped"
     }
 
     private func stat(_ title: String, _ value: String?) -> some View {
@@ -113,8 +141,9 @@ struct PanelView: View {
     }
 }
 
-/// The bordered prominent style loses its tint in a menu bar panel, so Stop draws its own red.
-private struct StopButtonStyle: ButtonStyle {
+/// The bordered prominent style loses its tint in a menu bar panel, so the main button draws its own color.
+private struct CapsuleButtonStyle: ButtonStyle {
+    let color: Color
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -122,7 +151,7 @@ private struct StopButtonStyle: ButtonStyle {
             .font(.title3.bold())
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, minHeight: 38)
-            .background(Color.red.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
+            .background(color.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Capsule())
     }

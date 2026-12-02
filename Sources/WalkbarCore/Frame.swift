@@ -13,7 +13,12 @@ private func integer(_ bytes: ArraySlice<UInt8>) -> Int {
 }
 
 public struct Status: Equatable, Sendable {
+    // The codes were seen in a belt test on 2026-11-30: 0 stopped, 4 standby,
+    // 9 to 6 the pad's start countdown (one per second), then 1 running.
+    public static let beltStopped = 0
     public static let beltRunning = 1
+    public static let beltStandby = 4
+    public static let beltCountdown = 6...9
     private static let frameLength = 20
 
     public let beltState: Int
@@ -46,6 +51,13 @@ public struct Status: Equatable, Sendable {
     }
 
     public var isRunning: Bool { beltState == Status.beltRunning }
+
+    public var isIdle: Bool { beltState == Status.beltStopped || beltState == Status.beltStandby }
+
+    /// The seconds left in the pad's start countdown, from 4 to 1.
+    public var countdown: Int? {
+        Status.beltCountdown.contains(beltState) ? beltState - 5 : nil
+    }
 }
 
 public enum Frame {
