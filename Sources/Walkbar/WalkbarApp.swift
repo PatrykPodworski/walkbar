@@ -10,10 +10,13 @@ struct WalkbarApp: App {
     @AppStorage(MenuBarKey.distance) private var distance = MenuBarItem().distance
     @AppStorage(MenuBarKey.calories) private var calories = MenuBarItem().calories
     @AppStorage(MenuBarKey.steps) private var steps = MenuBarItem().steps
+    @AppStorage(MenuBarKey.order) private var order = MenuBarItem.stored(order: MenuBarItem().order)
+    @AppStorage(MenuBarKey.units) private var units = MenuBarItem().units
 
     private var item: MenuBarItem {
         MenuBarItem(
-            icon: icon, speed: speed, duration: duration, distance: distance, calories: calories, steps: steps
+            icon: icon, speed: speed, duration: duration, distance: distance, calories: calories, steps: steps,
+            order: MenuBarItem.order(stored: order), units: units
         )
     }
 
