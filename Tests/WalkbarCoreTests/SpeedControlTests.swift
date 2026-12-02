@@ -47,7 +47,7 @@ private func running(_ kmh: Double) -> Status {
         var control = SpeedControl()
         _ = control.setSpeed(4.0, status: stopped(), now: at(0))
         #expect(control.setSpeed(0, status: stopped(), now: at(1)).map(\.hex) == ["f7a20100a3fd"])
-        #expect(control.statusReceived(running(0.8), now: at(5)).map(\.hex) == [])
+        #expect(control.statusReceived(running(0.8), now: at(5)).map(\.hex) == ["f7a20100a3fd"])
     }
 
     @Test func aSpeedOutsideTheLimitsIsClamped() {
@@ -88,18 +88,62 @@ private func running(_ kmh: Double) -> Status {
         #expect(SpeedControl().mainButton(status: nil, now: at(0)) == .stop(enabled: false))
     }
 
-    @Test func anIdleBeltAtSpeedZeroShowsStart() {
-        let control = SpeedControl()
-        #expect(control.mainButton(status: belt(0), now: at(0)) == .start)
-        #expect(control.mainButton(status: belt(4, mode: Mode.standby), now: at(0)) == .start)
+    @Test func anIdleBeltAtSpeedZeroShowsStartAfterTwoSeconds() {
+        var stopped = SpeedControl()
+        _ = stopped.statusReceived(belt(0), now: at(0))
+        #expect(stopped.mainButton(status: belt(0), now: at(milliseconds: 1_900)) == .stop(enabled: true))
+        #expect(stopped.mainButton(status: belt(0), now: at(2)) == .start)
+        var standby = SpeedControl()
+        _ = standby.statusReceived(belt(4, mode: Mode.standby), now: at(0))
+        #expect(standby.mainButton(status: belt(4, mode: Mode.standby), now: at(2)) == .start)
     }
 
-    @Test func aRunningBeltShowsStop() {
-        #expect(SpeedControl().mainButton(status: belt(1, kmh: 3.0), now: at(0)) == .stop(enabled: true))
+    @Test func anyOtherStatusRestartsTheTwoSecondsOfIdle() {
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(0), now: at(0))
+        _ = control.statusReceived(belt(0, kmh: 0.4), now: at(1))
+        _ = control.statusReceived(belt(0), now: at(2))
+        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 3_900)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(4)) == .start)
+    }
+
+    @Test func aStopFromTheRemoteShowsStartAfterTwoSecondsOfIdle() {
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(0, kmh: 0.8), now: at(0))
+        _ = control.statusReceived(belt(0), now: at(1))
+        #expect(control.mainButton(status: belt(0), now: at(1)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 2_900)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(3)) == .start)
+    }
+
+    @Test func aLostLinkRestartsTheTwoSecondsOfIdle() {
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(0), now: at(0))
+        control.linkLost()
+        _ = control.statusReceived(belt(0), now: at(6))
+        #expect(control.mainButton(status: belt(0), now: at(7)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(8)) == .start)
+    }
+
+    @Test func startShowsTwoSecondsAfterAStop() {
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(0), now: at(0))
+        _ = control.setSpeed(0, status: belt(0), now: at(10))
+        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 11_900)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(12)) == .start)
+    }
+
+    @Test func aRunningBeltShowsStopAlsoWithAPendingStart() {
+        var control = SpeedControl()
+        _ = control.setSpeed(SpeedControl.startKmh, status: belt(0), now: at(0))
+        #expect(control.mainButton(status: belt(1, kmh: 0.5), now: at(1)) == .stop(enabled: true))
     }
 
     @Test func thePadsCountdownShowsTheDigitWithoutACommand() {
-        let control = SpeedControl()
+        var control = SpeedControl()
+        for (second, state) in [9, 8, 7, 6].enumerated() {
+            _ = control.statusReceived(belt(state), now: at(second))
+        }
         #expect(control.mainButton(status: belt(9), now: at(0)) == .starting(secondsLeft: 4))
         #expect(control.mainButton(status: belt(8), now: at(1)) == .starting(secondsLeft: 3))
         #expect(control.mainButton(status: belt(7), now: at(2)) == .starting(secondsLeft: 2))
@@ -108,8 +152,11 @@ private func running(_ kmh: Double) -> Status {
 
     @Test func aPendingStartShowsStartingWithoutADigitUntilTheWaitEnds() {
         var control = SpeedControl()
+        _ = control.statusReceived(belt(0), now: at(0))
         _ = control.setSpeed(SpeedControl.startKmh, status: belt(0), now: at(0))
-        #expect(control.mainButton(status: belt(0), now: at(0)) == .starting(secondsLeft: nil))
+        _ = control.statusReceived(belt(0), now: at(1))
+        #expect(control.mainButton(status: belt(0), now: at(1)) == .starting(secondsLeft: nil))
+        _ = control.statusReceived(belt(0), now: at(14))
         #expect(control.mainButton(status: belt(0), now: at(14)) == .starting(secondsLeft: nil))
         #expect(control.mainButton(status: belt(0), now: at(15)) == .start)
     }
@@ -117,29 +164,87 @@ private func running(_ kmh: Double) -> Status {
     @Test func thePadsCountdownWinsOverAPendingStart() {
         var control = SpeedControl()
         _ = control.setSpeed(SpeedControl.startKmh, status: belt(0), now: at(0))
+        _ = control.statusReceived(belt(9), now: at(1))
         #expect(control.mainButton(status: belt(9), now: at(1)) == .starting(secondsLeft: 4))
     }
 
-    @Test func startShowsTwoSecondsAfterAStop() {
-        var control = SpeedControl()
-        _ = control.setSpeed(0, status: belt(1, kmh: 3.0), now: at(10))
-        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 11_900)) == .stop(enabled: true))
-        #expect(control.mainButton(status: belt(0), now: at(12)) == .start)
-    }
-
     @Test func anIdleBeltThatStillMovesShowsStop() {
-        #expect(SpeedControl().mainButton(status: belt(0, kmh: 0.8), now: at(0)) == .stop(enabled: true))
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(0, kmh: 0.8), now: at(0))
+        #expect(control.mainButton(status: belt(0, kmh: 0.8), now: at(5)) == .stop(enabled: true))
     }
 
     @Test func anUnknownBeltStateShowsStop() {
-        let control = SpeedControl()
-        #expect(control.mainButton(status: belt(5, mode: Mode.standby), now: at(0)) == .stop(enabled: true))
-        #expect(control.mainButton(status: belt(2), now: at(0)) == .stop(enabled: true))
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(5, mode: Mode.standby), now: at(0))
+        #expect(control.mainButton(status: belt(5, mode: Mode.standby), now: at(5)) == .stop(enabled: true))
+        _ = control.statusReceived(belt(2), now: at(6))
+        #expect(control.mainButton(status: belt(2), now: at(11)) == .stop(enabled: true))
     }
 
     @Test func aStopDuringThePadsCountdownKeepsTheDigitWhileThePadCounts() {
         var control = SpeedControl()
+        _ = control.statusReceived(belt(8), now: at(0))
         _ = control.setSpeed(0, status: belt(8), now: at(1))
         #expect(control.mainButton(status: belt(8), now: at(1)) == .starting(secondsLeft: 3))
+    }
+}
+
+@Suite struct StopOnRunTests {
+    @Test func aStopDuringThePadsCountdownIsSentAgainOnceWhenTheBeltRuns() {
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(8), now: at(0))
+        #expect(control.setSpeed(0, status: belt(8), now: at(milliseconds: 500)).map(\.hex) == ["f7a20100a3fd"])
+        #expect(control.statusReceived(belt(7), now: at(1)).map(\.hex) == [])
+        #expect(control.statusReceived(belt(1, kmh: 0.5), now: at(4)).map(\.hex) == ["f7a20100a3fd"])
+        #expect(control.statusReceived(belt(1, kmh: 0.5), now: at(5)).map(\.hex) == [])
+    }
+
+    @Test func aStopDuringAPendingStartIsSentAgainInPlaceOfTheSpeed() {
+        var control = SpeedControl()
+        _ = control.setSpeed(SpeedControl.startKmh, status: belt(0), now: at(0))
+        _ = control.setSpeed(0, status: belt(0), now: at(1))
+        #expect(control.statusReceived(belt(0), now: at(2)).map(\.hex) == [])
+        #expect(control.statusReceived(belt(9), now: at(3)).map(\.hex) == [])
+        #expect(control.statusReceived(belt(1, kmh: 0.5), now: at(7)).map(\.hex) == ["f7a20100a3fd"])
+    }
+
+    @Test func aStopFromTheRunAgainWaitsTwoSecondsBeforeStart() {
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(8), now: at(0))
+        _ = control.setSpeed(0, status: belt(8), now: at(milliseconds: 500))
+        _ = control.statusReceived(belt(1, kmh: 0.5), now: at(4))
+        _ = control.statusReceived(belt(0), now: at(5))
+        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 5_900)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(7)) == .start)
+    }
+
+    @Test func idleAfterTheCountdownMeansThePadTookTheStop() {
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(8), now: at(0))
+        _ = control.setSpeed(0, status: belt(8), now: at(milliseconds: 500))
+        _ = control.statusReceived(belt(0), now: at(milliseconds: 1_500))
+        #expect(control.statusReceived(belt(1, kmh: 0.5), now: at(10)).map(\.hex) == [])
+    }
+
+    @Test func aStopIsNotSentAgainAfterFifteenSeconds() {
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(8), now: at(0))
+        _ = control.setSpeed(0, status: belt(8), now: at(milliseconds: 500))
+        #expect(control.statusReceived(belt(1, kmh: 0.5), now: at(16)).map(\.hex) == [])
+    }
+
+    @Test func aSpeedAfterTheStopCancelsTheStopAgain() {
+        var control = SpeedControl()
+        _ = control.statusReceived(belt(8), now: at(0))
+        _ = control.setSpeed(0, status: belt(8), now: at(milliseconds: 500))
+        _ = control.setSpeed(4.0, status: belt(7), now: at(2))
+        #expect(control.statusReceived(belt(1, kmh: 0.5), now: at(5)).map(\.hex) == ["f7a20128cbfd"])
+    }
+
+    @Test func aStopOnARunningBeltIsNotRemembered() {
+        var control = SpeedControl()
+        _ = control.setSpeed(0, status: running(3.0), now: at(0))
+        #expect(control.statusReceived(running(2.0), now: at(1)).map(\.hex) == [])
     }
 }

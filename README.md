@@ -23,8 +23,8 @@ Click the walking figure in the menu bar.
 
 - A preset button (2 to 6 km/h) starts the belt, or changes the speed when the belt runs.
 - `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
-- `Start` starts the belt at 2 km/h. It shows when the belt is stopped and has stood still for 2 seconds.
-- During the pad's start countdown, the button shows `Starting 4` to `Starting 1`. A click on it stops the start. This also works for a start from the remote.
+- `Start` starts the belt at 2 km/h. It shows when the pad has reported a stopped belt for 2 seconds, and not within 2 seconds of a stop.
+- During the pad's start countdown, the button shows `Starting 4` to `Starting 1`. A click on it sends a stop. The pad may ignore a stop during its countdown, so the app sends the stop again as soon as the belt runs. This also works for a start from the remote.
 - `Stop` stops the belt.
 - Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts or stops the belt. The panel's buttons do not take keyboard focus.
 - `Settings` in the footer opens the height and weight fields and the Garmin Connect push. `Done` returns to the controls.

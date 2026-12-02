@@ -24,6 +24,9 @@ public struct SpeedControl: Sendable {
     private var targetKmh: Double?
     private var targetUntil = Instant(milliseconds: 0)
     private var lastStopAt: Instant?
+    private var idleSince: Instant?
+    private var stopOnRunUntil: Instant?
+    private var countdownSinceStop = false
 
     public init() {}
 
@@ -31,21 +34,29 @@ public struct SpeedControl: Sendable {
         pendingKmh != nil && now < pendingUntil
     }
 
-    /// State 0 can arrive while the belt still slows down, so Start waits for speed 0
-    /// and for a short time after a stop.
+    /// State 0 can arrive while the belt still slows down, so Start waits until the pad
+    /// has reported idle with speed 0 for 2 s, and for 2 s after a Stop.
     public func mainButton(status: Status?, now: Instant) -> MainButton {
         guard let status else { return .stop(enabled: false) }
         if let countdown = status.countdown { return .starting(secondsLeft: countdown) }
         if status.isRunning { return .stop(enabled: true) }
         if isStarting(now: now) { return .starting(secondsLeft: nil) }
-        let settled = lastStopAt.map { now.seconds(since: $0) >= Double(SpeedControl.stopSettleSeconds) } ?? true
-        if status.isIdle, status.speedKmh == 0, settled { return .start }
+        let settle = Double(SpeedControl.stopSettleSeconds)
+        let idleLongEnough = idleSince.map { now.seconds(since: $0) >= settle } ?? false
+        let stopLongAgo = lastStopAt.map { now.seconds(since: $0) >= settle } ?? true
+        if status.isIdle, status.speedKmh == 0, idleLongEnough, stopLongAgo { return .start }
         return .stop(enabled: true)
     }
 
     /// Returns the frames to send now. Speed 0 stops the belt.
     public mutating func setSpeed(_ kmh: Double, status: Status, now: Instant) -> [[UInt8]] {
         let kmh = kmh == 0 ? 0 : min(SpeedControl.maxKmh, max(SpeedControl.minKmh, kmh))
+        if kmh == 0, status.countdown != nil || isStarting(now: now) {
+            stopOnRunUntil = now.adding(seconds: SpeedControl.pendingSeconds)
+            countdownSinceStop = status.countdown != nil
+        } else if kmh > 0 {
+            stopOnRunUntil = nil
+        }
         let plan = SpeedPlan(status: status, kmh: kmh)
         pendingKmh = plan.pendingKmh
         if kmh == 0 {
@@ -70,10 +81,43 @@ public struct SpeedControl: Sendable {
         return Nudge(kmh: kmh, frames: setSpeed(kmh, status: status, now: now))
     }
 
-    /// Returns the frame of a speed that waited for the belt to run.
+    public mutating func linkLost() {
+        idleSince = nil
+    }
+
+    /// Returns the frame of a speed that waited for the belt to run, or of a stop that
+    /// is sent again.
     public mutating func statusReceived(_ status: Status, now: Instant) -> [[UInt8]] {
+        if status.isIdle, status.speedKmh == 0 {
+            idleSince = idleSince ?? now
+        } else {
+            idleSince = nil
+        }
+        if let stopFrames = stopOnRun(status, now: now) {
+            return stopFrames
+        }
         guard let kmh = pendingKmh, status.isRunning else { return [] }
         pendingKmh = nil
         return now < pendingUntil ? [Frame.setSpeed(kmh: kmh)] : []
+    }
+
+    /// The pad probably ignores a stop during its start countdown, so a stop sent then, or while
+    /// a start is pending, is sent again once the belt runs. Idle after a countdown shows
+    /// that the pad took the stop. Idle before a countdown does not: a start frame that
+    /// was already written can still begin one.
+    private mutating func stopOnRun(_ status: Status, now: Instant) -> [[UInt8]]? {
+        guard let until = stopOnRunUntil else { return nil }
+        if now >= until {
+            stopOnRunUntil = nil
+        } else if status.isRunning {
+            stopOnRunUntil = nil
+            lastStopAt = now
+            return [Frame.setSpeed(kmh: 0)]
+        } else if status.countdown != nil {
+            countdownSinceStop = true
+        } else if status.isIdle, countdownSinceStop {
+            stopOnRunUntil = nil
+        }
+        return nil
     }
 }

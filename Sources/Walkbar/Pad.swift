@@ -157,6 +157,7 @@ final class Pad: NSObject, ObservableObject {
         status = nil
         kcal = nil
         isStarting = false
+        control.linkLost()
         recorder.linkLost(at: Date())
         if let activity {
             ProcessInfo.processInfo.endActivity(activity)
