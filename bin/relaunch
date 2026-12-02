@@ -1,0 +1,57 @@
+#!/bin/sh
+# Quits the running Walkbar, resets its Bluetooth permission and opens the new
+# build. The app is signed ad hoc, so macOS does not carry the permission over
+# to a new build and shows no prompt until the permission is reset.
+# With --dry-run, prints the commands instead of running them.
+set -e
+cd "$(dirname "$0")/.."
+BUNDLE_ID=ski.podwor.walkbar
+APP=build/Walkbar.app
+PROCESS_PATTERN='Walkbar\.app/Contents/MacOS/Walkbar'
+
+case "$#:$1" in
+  0:) DRY_RUN=0 ;;
+  1:--dry-run) DRY_RUN=1 ;;
+  *)
+    echo "usage: bin/relaunch [--dry-run]" >&2
+    exit 2
+    ;;
+esac
+
+echo "The belt keeps running while Walkbar restarts. The remote still works."
+
+if [ ! -d "$APP" ]; then
+  echo "No $APP. Run bin/build-app first." >&2
+  exit 1
+fi
+
+if [ "$DRY_RUN" = 1 ]; then
+  echo "would run: osascript -e 'tell application id \"$BUNDLE_ID\" to quit'"
+  echo "would run: tccutil reset BluetoothAlways $BUNDLE_ID"
+  echo "would run: open $APP"
+  exit 0
+fi
+
+if pgrep -f "$PROCESS_PATTERN" >/dev/null; then
+  echo "Quitting Walkbar."
+  osascript -e "tell application id \"$BUNDLE_ID\" to quit"
+  waited=0
+  while pgrep -f "$PROCESS_PATTERN" >/dev/null; do
+    if [ "$waited" -ge 10 ]; then
+      echo "Walkbar did not quit within 10 s. Quit it from its menu and run bin/relaunch again." >&2
+      exit 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+else
+  echo "Walkbar is not running."
+fi
+
+echo "Resetting the Bluetooth permission."
+tccutil reset BluetoothAlways "$BUNDLE_ID"
+
+echo "Opening $APP."
+open "$APP"
+
+echo "Allow Bluetooth in the macOS dialog."

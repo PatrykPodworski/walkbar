@@ -8,14 +8,16 @@ The pad accepts one Bluetooth connection. Close the KS Fit phone app first, or t
 
 ```sh
 bin/build-app
-open build/Walkbar.app
+bin/relaunch
 ```
 
 The build needs the Swift toolchain (Command Line Tools) and macOS 15 or later. Xcode is not needed. macOS asks once for Bluetooth access.
 
-The app is signed ad hoc. After a rebuild, macOS can ask for Bluetooth access again.
+`bin/build-app` can run while the app runs. It builds the new app beside the old one and swaps them in one step, so the running app keeps its own files until it quits.
 
-The app's bundle ID changed with its name, so macOS asks for Bluetooth access once more. The first launch moves an existing `~/Library/Application Support/WalkingPad` folder to `Walkbar`.
+The app is signed ad hoc, so each build is a new app to macOS, and the Bluetooth permission of the build before does not apply. `bin/relaunch` quits the running app, resets that permission and opens the new build. macOS then asks for Bluetooth access again. The belt keeps running during the restart, and the remote still works.
+
+The first launch moves an existing `~/Library/Application Support/WalkingPad` folder to `Walkbar`.
 
 ## Controls
 

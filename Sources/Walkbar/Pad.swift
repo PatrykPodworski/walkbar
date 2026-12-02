@@ -220,7 +220,7 @@ extension Pad: @preconcurrency CBCentralManagerDelegate {
             return
         }
         switch central.state {
-        case .unauthorized: bluetoothMessage = "Allow Bluetooth for Walkbar in System Settings."
+        case .unauthorized: bluetoothMessage = "Bluetooth is not allowed for Walkbar. Allow it in System Settings > Privacy & Security > Bluetooth."
         case .poweredOff: bluetoothMessage = "Bluetooth is off."
         case .unsupported: bluetoothMessage = "This Mac has no Bluetooth Low Energy."
         default: bluetoothMessage = nil

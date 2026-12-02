@@ -1,12 +1,22 @@
 #!/bin/sh
 # Builds build/Walkbar.app with the Swift toolchain alone. Xcode is not needed.
+# The bundle is assembled beside the old one and renamed into place, so a
+# running app keeps its own files until it quits.
 set -e
 cd "$(dirname "$0")/.."
 swift build -c release --product Walkbar -Xswiftc -Osize
 APP=build/Walkbar.app
-mkdir -p "$APP/Contents/MacOS"
-cp Info.plist "$APP/Contents/Info.plist"
-cp .build/release/Walkbar "$APP/Contents/MacOS/Walkbar"
-strip -x "$APP/Contents/MacOS/Walkbar"
-codesign --force --sign - "$APP"
+NEW="$APP.new"
+OLD="$APP.old"
+rm -rf "$NEW" "$OLD"
+mkdir -p "$NEW/Contents/MacOS"
+cp Info.plist "$NEW/Contents/Info.plist"
+cp .build/release/Walkbar "$NEW/Contents/MacOS/Walkbar"
+strip -x "$NEW/Contents/MacOS/Walkbar"
+codesign --force --sign - "$NEW"
+if [ -e "$APP" ]; then
+  mv "$APP" "$OLD"
+fi
+mv "$NEW" "$APP"
+rm -rf "$OLD"
 du -sh "$APP"
