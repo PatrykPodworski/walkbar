@@ -29,7 +29,7 @@ Settings chooses what the menu bar item shows: the icon, the speed, the duration
 - During the pad's start countdown, the button shows `Starting 4` to `Starting 1`. A click on it sends a stop. The pad may ignore a stop during its countdown, so the app sends the stop again as soon as the belt runs. This also works for a start from the remote.
 - `Stop` stops the belt.
 - Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts or stops the belt. The panel's buttons do not take keyboard focus.
-- `Settings` in the footer opens the height and weight fields and the Garmin Connect push. `Done` returns to the controls.
+- `Settings` in the footer opens the height and weight fields and the Garmin Connect push. The height is entered in centimeters, the weight in kilograms. `Done` returns to the controls.
 
 The app accepts speeds from 0.5 to 6.0 km/h.
 
@@ -86,6 +86,7 @@ VO2  = 3.5 + 3.85 + 5.97 · V² / Ht     (ml O2 per kg per minute; V in m/s, Ht 
 kcal = VO2 · kg · minutes / 1000 · 5
 ```
 
+- Settings takes the height in centimeters. The app converts it to meters for the equation.
 - The estimate is gross: it includes the resting burn (3.5).
 - The estimate uses belt time, so pauses add nothing. A link gap adds the belt time that the pad counted during the gap, at the last known speed.
 - The panel shows the estimate for the current walk. Height and weight stay on this Mac, in the app's preferences.
