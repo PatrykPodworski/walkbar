@@ -21,6 +21,8 @@ The app's bundle ID changed with its name, so macOS asks for Bluetooth access on
 
 Click the walking figure in the menu bar.
 
+Settings chooses what the menu bar item shows: the icon, the speed, the duration, the distance, the calories and the steps. The numbers show while the belt runs. The icon shows when no number does. The calories need height and weight.
+
 - A preset button (2 to 6 km/h) starts the belt, or changes the speed when the belt runs.
 - `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
 - `Stop` stops the belt.
@@ -109,7 +111,7 @@ The app looks for `garmin` in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/loca
 
 ## Code
 
-- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary, and the Garmin push plan and garmin-cli runner.
+- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary, the menu bar text, and the Garmin push plan and garmin-cli runner.
 - `Sources/Walkbar`: the CoreBluetooth link (`Pad.swift`), the Garmin sync loop (`GarminSync.swift`) and the SwiftUI panel.
 
 ## Tests

@@ -60,6 +60,10 @@ struct SettingsView: View {
 
             Divider()
 
+            MenuBarSection()
+
+            Divider()
+
             GarminSection()
 
             Divider()
@@ -69,6 +73,48 @@ struct SettingsView: View {
                 Button("Done", action: done)
                     .pointerOnHover()
             }
+        }
+    }
+}
+
+/// The `UserDefaults.standard` keys of the menu bar toggles.
+enum MenuBarKey {
+    static let icon = "menuBarIcon"
+    static let speed = "menuBarSpeed"
+    static let duration = "menuBarDuration"
+    static let distance = "menuBarDistance"
+    static let calories = "menuBarCalories"
+    static let steps = "menuBarSteps"
+}
+
+private struct MenuBarSection: View {
+    @AppStorage(MenuBarKey.icon) private var icon = MenuBarItem().icon
+    @AppStorage(MenuBarKey.speed) private var speed = MenuBarItem().speed
+    @AppStorage(MenuBarKey.duration) private var duration = MenuBarItem().duration
+    @AppStorage(MenuBarKey.distance) private var distance = MenuBarItem().distance
+    @AppStorage(MenuBarKey.calories) private var calories = MenuBarItem().calories
+    @AppStorage(MenuBarKey.steps) private var steps = MenuBarItem().steps
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Menu bar").font(.subheadline.weight(.semibold))
+            Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
+                GridRow {
+                    Toggle("Icon", isOn: $icon).pointerOnHover()
+                    Toggle("Distance", isOn: $distance).pointerOnHover()
+                }
+                GridRow {
+                    Toggle("Speed", isOn: $speed).pointerOnHover()
+                    Toggle("Calories", isOn: $calories).pointerOnHover()
+                }
+                GridRow {
+                    Toggle("Duration", isOn: $duration).pointerOnHover()
+                    Toggle("Steps", isOn: $steps).pointerOnHover()
+                }
+            }
+            Text("The numbers show while the belt runs. The icon shows when no number does.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }
