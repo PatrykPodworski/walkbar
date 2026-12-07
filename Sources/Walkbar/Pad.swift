@@ -91,8 +91,10 @@ final class Pad: NSObject, ObservableObject {
         command("speed", kmh)
     }
 
+    /// Start, or Continue of a paused walk.
     func start() {
-        guard mainButton(at: Date()) == .start else { return }
+        let button = mainButton(at: Date())
+        guard button == .start || button == .paused else { return }
         command("start", SpeedControl.startKmh)
     }
 
@@ -100,9 +102,23 @@ final class Pad: NSObject, ObservableObject {
         control.mainButton(status: status, now: Instant(date))
     }
 
-    func stop() {
+    func endFailed(at date: Date) -> Bool {
+        control.endFailed(now: Instant(date))
+    }
+
+    func pause() {
         queue.removeAll()
         command("stop", 0)
+    }
+
+    /// Switches the pad to standby, so that its next start resets the counters.
+    func end() {
+        guard let status else { return }
+        let now = Date()
+        let frames = control.end(status: status, now: Instant(now))
+        guard !frames.isEmpty else { return }
+        recorder.command(at: now, name: "end", kmh: 0)
+        frames.forEach(send)
     }
 
     func nudge(_ delta: Double) {

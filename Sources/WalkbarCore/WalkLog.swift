@@ -74,6 +74,8 @@ public struct WalkLine: Equatable, Sendable {
     public let kcal: Int?
     public let samplesFile: String?
     public var garmin: GarminRecord?
+    /// The walk ended with the panel's Stop: an `end` command at or after `ended_at`.
+    public let endedByStop: Bool
 
     public init?(line: String) {
         guard let record = JSON.parse(line),
@@ -91,6 +93,13 @@ public struct WalkLine: Equatable, Sendable {
         kcal = record["kcal"] as? Int
         samplesFile = record["samples_file"] as? String
         garmin = GarminRecord(record["garmin"])
+        let commands = record["commands"] as? [[String: Any]] ?? []
+        endedByStop = commands.contains { command in
+            guard command["command"] as? String == "end",
+                  let at = (command["at"] as? String).flatMap(Timestamps.parse)
+            else { return false }
+            return at >= endedAt
+        }
     }
 
     public static func read(_ path: URL) -> [WalkLine] {

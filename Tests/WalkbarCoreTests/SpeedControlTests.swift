@@ -23,6 +23,17 @@ private func running(_ kmh: Double) -> Status {
     Status(beltState: 1, speedKmh: kmh, mode: Mode.manual, seconds: 30, distanceKm: 0.02, steps: 40)
 }
 
+private func idle(beltState: Int = 0, mode: Int = Mode.manual, seconds: Int) -> Status {
+    Status(beltState: beltState, speedKmh: 0, mode: mode, seconds: seconds, distanceKm: 0.1, steps: 150)
+}
+
+/// A control whose pad has shown a paused walk since second 0.
+private func pausedControl() -> SpeedControl {
+    var control = SpeedControl()
+    _ = control.statusReceived(idle(seconds: 120), now: at(0))
+    return control
+}
+
 @Suite struct SpeedControlTests {
     @Test func aSpeedForAStoppedBeltIsSentOnceTheBeltRuns() {
         var control = SpeedControl()
@@ -84,14 +95,14 @@ private func running(_ kmh: Double) -> Status {
 }
 
 @Suite struct MainButtonTests {
-    @Test func withoutALinkTheButtonIsADisabledStop() {
-        #expect(SpeedControl().mainButton(status: nil, now: at(0)) == .stop(enabled: false))
+    @Test func withoutALinkTheButtonIsADisabledPause() {
+        #expect(SpeedControl().mainButton(status: nil, now: at(0)) == .pause(enabled: false))
     }
 
     @Test func anIdleBeltAtSpeedZeroShowsStartAfterTwoSeconds() {
         var stopped = SpeedControl()
         _ = stopped.statusReceived(belt(0), now: at(0))
-        #expect(stopped.mainButton(status: belt(0), now: at(milliseconds: 1_900)) == .stop(enabled: true))
+        #expect(stopped.mainButton(status: belt(0), now: at(milliseconds: 1_900)) == .pause(enabled: true))
         #expect(stopped.mainButton(status: belt(0), now: at(2)) == .start)
         var standby = SpeedControl()
         _ = standby.statusReceived(belt(4, mode: Mode.standby), now: at(0))
@@ -103,7 +114,7 @@ private func running(_ kmh: Double) -> Status {
         _ = control.statusReceived(belt(0), now: at(0))
         _ = control.statusReceived(belt(0, kmh: 0.4), now: at(1))
         _ = control.statusReceived(belt(0), now: at(2))
-        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 3_900)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 3_900)) == .pause(enabled: true))
         #expect(control.mainButton(status: belt(0), now: at(4)) == .start)
     }
 
@@ -111,8 +122,8 @@ private func running(_ kmh: Double) -> Status {
         var control = SpeedControl()
         _ = control.statusReceived(belt(0, kmh: 0.8), now: at(0))
         _ = control.statusReceived(belt(0), now: at(1))
-        #expect(control.mainButton(status: belt(0), now: at(1)) == .stop(enabled: true))
-        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 2_900)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(1)) == .pause(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 2_900)) == .pause(enabled: true))
         #expect(control.mainButton(status: belt(0), now: at(3)) == .start)
     }
 
@@ -121,7 +132,7 @@ private func running(_ kmh: Double) -> Status {
         _ = control.statusReceived(belt(0), now: at(0))
         control.linkLost()
         _ = control.statusReceived(belt(0), now: at(6))
-        #expect(control.mainButton(status: belt(0), now: at(7)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(7)) == .pause(enabled: true))
         #expect(control.mainButton(status: belt(0), now: at(8)) == .start)
     }
 
@@ -129,14 +140,14 @@ private func running(_ kmh: Double) -> Status {
         var control = SpeedControl()
         _ = control.statusReceived(belt(0), now: at(0))
         _ = control.setSpeed(0, status: belt(0), now: at(10))
-        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 11_900)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 11_900)) == .pause(enabled: true))
         #expect(control.mainButton(status: belt(0), now: at(12)) == .start)
     }
 
-    @Test func aRunningBeltShowsStopAlsoWithAPendingStart() {
+    @Test func aRunningBeltShowsPauseAlsoWithAPendingStart() {
         var control = SpeedControl()
         _ = control.setSpeed(SpeedControl.startKmh, status: belt(0), now: at(0))
-        #expect(control.mainButton(status: belt(1, kmh: 0.5), now: at(1)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(1, kmh: 0.5), now: at(1)) == .pause(enabled: true))
     }
 
     @Test func thePadsCountdownShowsTheDigitWithoutACommand() {
@@ -168,18 +179,37 @@ private func running(_ kmh: Double) -> Status {
         #expect(control.mainButton(status: belt(9), now: at(1)) == .starting(secondsLeft: 4))
     }
 
-    @Test func anIdleBeltThatStillMovesShowsStop() {
+    @Test func anIdleBeltThatStillMovesShowsPause() {
         var control = SpeedControl()
         _ = control.statusReceived(belt(0, kmh: 0.8), now: at(0))
-        #expect(control.mainButton(status: belt(0, kmh: 0.8), now: at(5)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0, kmh: 0.8), now: at(5)) == .pause(enabled: true))
     }
 
-    @Test func anUnknownBeltStateShowsStop() {
+    @Test func anUnknownBeltStateShowsPause() {
         var control = SpeedControl()
         _ = control.statusReceived(belt(5, mode: Mode.standby), now: at(0))
-        #expect(control.mainButton(status: belt(5, mode: Mode.standby), now: at(5)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(5, mode: Mode.standby), now: at(5)) == .pause(enabled: true))
         _ = control.statusReceived(belt(2), now: at(6))
-        #expect(control.mainButton(status: belt(2), now: at(11)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(2), now: at(11)) == .pause(enabled: true))
+    }
+
+    @Test func anIdleBeltWithCountersInManualModeShowsPausedAfterTwoSeconds() {
+        let control = pausedControl()
+        #expect(control.mainButton(status: idle(seconds: 120), now: at(milliseconds: 1_900)) == .pause(enabled: true))
+        #expect(control.mainButton(status: idle(seconds: 120), now: at(2)) == .paused)
+    }
+
+    @Test func anIdleBeltWithCountersAtZeroShowsStart() {
+        var control = SpeedControl()
+        _ = control.statusReceived(idle(seconds: 0), now: at(0))
+        #expect(control.mainButton(status: idle(seconds: 0), now: at(2)) == .start)
+    }
+
+    @Test func standbyWithCountersShowsStartBecauseTheNextStartResetsThem() {
+        var control = SpeedControl()
+        let standby = idle(beltState: 4, mode: Mode.standby, seconds: 120)
+        _ = control.statusReceived(standby, now: at(0))
+        #expect(control.mainButton(status: standby, now: at(2)) == .start)
     }
 
     @Test func aStopDuringThePadsCountdownKeepsTheDigitWhileThePadCounts() {
@@ -215,7 +245,7 @@ private func running(_ kmh: Double) -> Status {
         _ = control.setSpeed(0, status: belt(8), now: at(milliseconds: 500))
         _ = control.statusReceived(belt(1, kmh: 0.5), now: at(4))
         _ = control.statusReceived(belt(0), now: at(5))
-        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 5_900)) == .stop(enabled: true))
+        #expect(control.mainButton(status: belt(0), now: at(milliseconds: 5_900)) == .pause(enabled: true))
         #expect(control.mainButton(status: belt(0), now: at(7)) == .start)
     }
 
@@ -246,5 +276,53 @@ private func running(_ kmh: Double) -> Status {
         var control = SpeedControl()
         _ = control.setSpeed(0, status: running(3.0), now: at(0))
         #expect(control.statusReceived(running(2.0), now: at(1)).map(\.hex) == [])
+    }
+}
+
+@Suite struct EndTests {
+    @Test func endFromPausedSwitchesThePadToStandby() {
+        var control = pausedControl()
+        #expect(control.end(status: idle(seconds: 120), now: at(3)).map(\.hex) == ["f7a20202a6fd"])
+    }
+
+    @Test func endFromAnyOtherStateSendsNothing() {
+        var running = pausedControl()
+        #expect(running.end(status: idle(beltState: 1, seconds: 120), now: at(3)).map(\.hex) == [])
+        var settling = pausedControl()
+        #expect(settling.end(status: idle(seconds: 120), now: at(1)).map(\.hex) == [])
+        var new = SpeedControl()
+        _ = new.statusReceived(idle(seconds: 0), now: at(0))
+        #expect(new.end(status: idle(seconds: 0), now: at(3)).map(\.hex) == [])
+        var stopping = pausedControl()
+        _ = stopping.end(status: idle(seconds: 120), now: at(3))
+        #expect(stopping.end(status: idle(seconds: 120), now: at(4)).map(\.hex) == [])
+    }
+
+    @Test func endShowsStoppingUntilThePadReportsStandby() {
+        var control = pausedControl()
+        _ = control.end(status: idle(seconds: 120), now: at(3))
+        _ = control.statusReceived(idle(seconds: 120), now: at(4))
+        #expect(control.mainButton(status: idle(seconds: 120), now: at(4)) == .stopping)
+        let standby = idle(beltState: 4, mode: Mode.standby, seconds: 120)
+        _ = control.statusReceived(standby, now: at(5))
+        #expect(control.mainButton(status: standby, now: at(5)) == .start)
+        #expect(!control.endFailed(now: at(9)))
+    }
+
+    @Test func endWithoutStandbyForFiveSecondsShowsPausedAgainAndFails() {
+        var control = pausedControl()
+        _ = control.end(status: idle(seconds: 120), now: at(3))
+        #expect(control.mainButton(status: idle(seconds: 120), now: at(milliseconds: 7_900)) == .stopping)
+        #expect(!control.endFailed(now: at(milliseconds: 7_900)))
+        #expect(control.mainButton(status: idle(seconds: 120), now: at(8)) == .paused)
+        #expect(control.endFailed(now: at(8)))
+    }
+
+    @Test func aLaterCommandClearsTheFailedEnd() {
+        var control = pausedControl()
+        _ = control.end(status: idle(seconds: 120), now: at(3))
+        #expect(control.endFailed(now: at(10)))
+        _ = control.setSpeed(SpeedControl.startKmh, status: idle(seconds: 120), now: at(11))
+        #expect(!control.endFailed(now: at(12)))
     }
 }

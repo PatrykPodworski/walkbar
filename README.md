@@ -27,10 +27,12 @@ Settings chooses what the menu bar item shows: the icon, the speed, the duration
 
 - A preset button (2 to 6 km/h) starts the belt, or changes the speed when the belt runs.
 - `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
-- `Start` starts the belt at 2 km/h. It shows when the pad has reported a stopped belt for 2 seconds, and not within 2 seconds of a stop.
-- During the pad's start countdown, the button shows `Starting 4` to `Starting 1`. A click on it sends a stop. The pad may ignore a stop during its countdown, so the app sends the stop again as soon as the belt runs. This also works for a start from the remote.
-- `Stop` stops the belt.
-- Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts or stops the belt. The panel's buttons do not take keyboard focus.
+- `Pause` stops the belt. The pad keeps its counters, so the walk can continue.
+- `Start` starts a new walk at 2 km/h. It shows when the pad has reported a stopped belt for 2 seconds with its counters at zero or in standby, and not within 2 seconds of a pause.
+- `Continue` and `Stop` show in place of `Start` when the counters are above zero and the pad is not in standby. `Continue` starts the belt at 2 km/h, and the counters continue. `Stop` ends the walk: it switches the pad to standby, so the next start resets the counters. The button shows `Stopping` until the pad reports standby. When the pad does not report standby within 5 seconds, `Continue` and `Stop` come back and the panel says "The pad did not go to standby."
+- The header says `Running`, `Starting…`, `Paused` (counters above zero), `Stopped` (counters at zero, or standby) or `Not connected`.
+- During the pad's start countdown, the button shows `Starting 4` to `Starting 1`. A click on it sends a pause. The pad may ignore a pause during its countdown, so the app sends it again as soon as the belt runs. This also works for a start from the remote.
+- Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts, pauses or stops the belt. The panel's buttons do not take keyboard focus.
 - `Settings` in the footer opens the height and weight fields and the Garmin Connect push. The height is entered in centimeters, the weight in kilograms. `Done` returns to the controls.
 
 The app accepts speeds from 0.5 to 6.0 km/h.
@@ -61,7 +63,7 @@ The KS Fit app does not record walks that this app controls, so the app keeps it
 - `kcal` is the calories estimate. It is written only when height and weight are set in Settings.
 - `segments` are the periods at one speed that lasted 5 seconds or more. Shorter periods are steps of a ramp.
 - `pauses` are the periods at speed 0 between two periods of movement.
-- `commands` are the commands from the panel: `speed`, `start`, `nudge` and `stop`. A speed change from the physical remote shows only in `segments`.
+- `commands` are the commands from the panel: `speed`, `start` (Start and Continue), `nudge`, `stop` (Pause) and `end` (Stop). A speed change from the physical remote shows only in `segments`.
 - `device` describes the Bluetooth module of the pad.
 - A walk gets its line after 60 seconds. The app rewrites the line every 30 seconds and when the belt stops.
 - A new line starts when the pad resets its counters.
@@ -107,7 +109,7 @@ To turn it on:
 The app looks for `garmin` in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, then asks the login shell. A menu bar app does not get the shell's variables, such as `GARMINTOKENS`, so garmin-cli uses its default token folder `~/.garminconnect`.
 
 - **Which walks.** Every walk in `walks.jsonl` that finished after the push was turned on. Walks that finished while the push was off are never pushed.
-- **When.** A walk is finished 10 minutes after the belt last moved, or at once when a newer walk starts. The app checks every minute and at launch.
+- **When.** A walk is finished at once when it ended with `Stop` in the panel and the belt did not move after it. A walk that ended in another way (the remote, power off) is finished 10 minutes after the belt last moved, or at once when a newer walk starts. The app checks every minute and at launch.
 - **What.** The type is `walking` and the name is "Walking pad". The start is rounded down to the minute. The duration is the belt time, rounded up to whole minutes.
 - **Calories.** They are required, because Garmin's own estimate for a manual activity is far too low. Without height and weight, a finished walk waits, and the panel says "Set height and weight in Settings to push walks to Garmin." The walk is pushed when the values are set.
 - **A resumed walk.** When the belt moves again before the pad resets its counters, the walk continues on the same line. When it is finished again, the app deletes its earlier activity and pushes the whole walk. Garmin keeps one activity per walk.
