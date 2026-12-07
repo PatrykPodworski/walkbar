@@ -182,7 +182,6 @@ final class Pad: NSObject, ObservableObject {
 
     private func runWorkout(_ status: Status, at now: Date) {
         guard var run = workout else { return }
-        let recordBefore = run.record
         let actions = run.statusReceived(status, now: Instant(now))
         workout = run
         for action in actions {
@@ -193,22 +192,14 @@ final class Pad: NSObject, ObservableObject {
             case .ended: break
             }
         }
-        // An unchanged record is already on the walk's line. Counters that drop to a new walk
-        // end the run with the same record, and that walk must not get the key.
-        if run.record != recordBefore {
-            recorder.workout = run.record
-            recorder.flush()
-        }
+        recorder.update(workout: run)
         if run.ended != nil {
             workout = nil
         }
     }
 
     private func finish(_ run: WorkoutRun) {
-        if let record = run.record, record != recorder.workout {
-            recorder.workout = record
-            recorder.flush()
-        }
+        recorder.update(workout: run)
         workout = nil
     }
 

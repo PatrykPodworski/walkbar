@@ -493,3 +493,86 @@ private func recorder(_ path: URL) -> WalkRecorder {
         #expect(WalkLine.read(path).map(\.workout) == [running])
     }
 }
+
+/// The order of `Pad.received`: the recorder, then the run, then the key.
+@Suite struct WorkoutKeySyncTests {
+    private let hill = Workout(name: "Hill intervals", stages: [
+        Stage(kmh: 3.0, length: .seconds(600)), Stage(kmh: 3.0, length: .seconds(300)),
+    ])
+
+    private func received(_ status: Status, second: Int, _ recorder: WalkRecorder, _ run: inout WorkoutRun) {
+        recorder.record(status, frame: frame, at: at(second))
+        _ = run.statusReceived(status, now: Instant(at(second)))
+        recorder.update(workout: run)
+    }
+
+    private func belt(_ state: Int, seconds: Int, mode: Int = Mode.manual) -> Status {
+        Status(
+            beltState: state, speedKmh: state == 1 ? 3.0 : 0, mode: mode, seconds: seconds,
+            distanceKm: Double(seconds / 10) / 100, steps: seconds * 2
+        )
+    }
+
+    private func temporaryLog() -> (folder: URL, path: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
+        return (folder, folder.appendingPathComponent("walks.jsonl"))
+    }
+
+    private let key = #""workout": {"name": "Hill intervals", "file": "hill-intervals.json", "stages_done": 0, "stages": 2, "ended": "ended_early"}"#
+
+    @Test func aStartFromZeroSecondsPutsTheKeyOnTheNewWalk() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder(path)
+        let new = belt(0, seconds: 0)
+        recorder.record(new, frame: frame, at: at(0))
+        var run = WorkoutRun(workout: hill, file: "hill-intervals.json", status: new)
+        for second in 0...75 {
+            received(belt(1, seconds: second), second: second + 1, recorder, &run)
+        }
+        received(belt(4, seconds: 75, mode: Mode.standby), second: 80, recorder, &run)
+        #expect(run.ended == .endedEarly)
+        let lines = WalkRecorder.lines(of: path)
+        #expect(lines.count == 1)
+        #expect(lines[0].contains(key))
+    }
+
+    @Test func aStartFromStandbyLeavesTheOldWalkWithoutTheKey() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder(path)
+        walk(recorder, 1...75)
+        let standby = belt(4, seconds: 75, mode: Mode.standby)
+        recorder.record(standby, frame: frame, at: at(80))
+        var run = WorkoutRun(workout: hill, file: "hill-intervals.json", status: standby)
+        for second in 0...70 {
+            received(belt(1, seconds: second), second: second + 100, recorder, &run)
+        }
+        recorder.flush()
+        let lines = WalkRecorder.lines(of: path)
+        #expect(lines.count == 2)
+        #expect(!lines[0].contains("workout"))
+        #expect(lines[1].contains(key))
+    }
+
+    @Test func countersThatDropToANewWalkLeaveItWithoutTheKey() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder(path)
+        let new = belt(0, seconds: 0)
+        recorder.record(new, frame: frame, at: at(0))
+        var run = WorkoutRun(workout: hill, file: "hill-intervals.json", status: new)
+        for second in 1...75 {
+            received(belt(1, seconds: second), second: second, recorder, &run)
+        }
+        for second in 3...70 {
+            received(belt(1, seconds: second), second: second + 100, recorder, &run)
+        }
+        recorder.flush()
+        #expect(run.ended == .endedEarly)
+        let lines = WalkRecorder.lines(of: path)
+        #expect(lines.count == 2)
+        #expect(lines[0].contains(key))
+        #expect(!lines[1].contains("workout"))
+    }
+}

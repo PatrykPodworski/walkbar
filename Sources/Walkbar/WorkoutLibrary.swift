@@ -72,6 +72,8 @@ final class WorkoutLibrary: ObservableObject {
     }
 
     private func add(_ workout: Workout) -> String {
+        // A file written since the last poll is taken too.
+        reload()
         let file = WorkoutFile.slug(workout.name, taken: Set(signatures.keys))
         save(workout, file: file)
         return file

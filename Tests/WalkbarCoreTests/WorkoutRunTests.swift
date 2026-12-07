@@ -29,11 +29,11 @@ private func minutes(_ count: Int, _ kmh: Double = 3.0) -> Stage {
     Stage(kmh: kmh, length: .seconds(count * 60))
 }
 
-/// A run picked on a New walk at second 0, with the belt already running from second 1.
+/// A run picked on a New walk at second 0. The belt runs from second 1, and stage 1 counts from 0.
 private func started(_ workout: Workout = hill) -> WorkoutRun {
     var run = WorkoutRun(workout: workout, file: "hill-intervals.json", status: idle(0))
     run.commandSent(now: at(0))
-    _ = run.statusReceived(running(0), now: at(1))
+    _ = run.statusReceived(running(1), now: at(1))
     return run
 }
 
@@ -240,5 +240,31 @@ private func started(_ workout: Workout = hill) -> WorkoutRun {
         var run = started(Workout(name: "Long", stages: [minutes(90)]))
         _ = run.statusReceived(running(60), now: at(61))
         #expect(run.progress.stageText == "Stage 1/1 · 3.0 km/h · 1:29:00 left")
+    }
+}
+
+@Suite struct WorkoutRunZeroSecondsTests {
+    @Test func countersBelowTheLastStatusEndTheWorkoutEarly() {
+        var run = started()
+        _ = run.statusReceived(running(200), now: at(201))
+        #expect(run.statusReceived(running(3), now: at(202)) == [.ended(.endedEarly)])
+        #expect(run.endedOnNewWalk == true)
+    }
+
+    @Test func standbyIsNotANewWalk() {
+        var run = started()
+        _ = run.statusReceived(running(200), now: at(201))
+        #expect(run.statusReceived(standby(200), now: at(202)) == [.ended(.endedEarly)])
+        #expect(run.endedOnNewWalk == false)
+    }
+
+    @Test func aRunningStatusAtZeroSecondsGivesNoBase() {
+        var run = WorkoutRun(workout: hill, file: "hill-intervals.json", status: idle(0))
+        #expect(run.statusReceived(running(0), now: at(1)) == [])
+        #expect(run.record == nil)
+        _ = run.statusReceived(running(1), now: at(2))
+        #expect(run.record?.stagesDone == 0)
+        #expect(run.statusReceived(running(599), now: at(600)) == [])
+        #expect(run.statusReceived(running(600), now: at(601)).count == 2)
     }
 }

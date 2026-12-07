@@ -88,10 +88,14 @@ public struct WorkoutRun: Sendable {
     public let workout: Workout
     public let file: String
     public private(set) var ended: WorkoutEnd?
+    /// The run ended because the pad's counters went down: they belong to a new walk.
+    public private(set) var endedOnNewWalk = false
 
     private let pickSeconds: Int
     /// A pick in standby: the pad shows the old counters until the belt starts and resets them.
     private let waitsForReset: Bool
+    /// The belt starts a new walk from zero counters.
+    private let startsFromZero: Bool
     private var index = 0
     private var base: Base?
     private var lastCommandAt: Instant?
@@ -103,6 +107,7 @@ public struct WorkoutRun: Sendable {
         self.file = file
         pickSeconds = status.seconds
         waitsForReset = status.seconds > 0 && status.isIdle && status.mode == Mode.standby
+        startsFromZero = waitsForReset || status.seconds == 0
     }
 
     /// The speed of the current stage: for Start and Continue, and the stage speed to hold.
@@ -131,15 +136,23 @@ public struct WorkoutRun: Sendable {
 
     public mutating func statusReceived(_ status: Status, now: Instant) -> [WorkoutAction] {
         guard ended == nil else { return [] }
+        // The walk log starts a walk at the first status above 0 seconds, so the base waits for it too.
         if base == nil {
-            guard status.isRunning, !waitsForReset || status.seconds < pickSeconds else { return [] }
-            base = waitsForReset ? Base(seconds: 0, hundredths: 0) : Base(status)
+            guard status.isRunning, status.seconds > 0, !waitsForReset || status.seconds < pickSeconds else { return [] }
+            base = startsFromZero ? Base(seconds: 0, hundredths: 0) : Base(status)
         }
         guard var base else { return [] }
-        lastStatus = status
         let counters = Base(status)
-        // The next start from standby resets the counters, and counters below the base belong to a new walk.
-        if status.mode == Mode.standby || counters.seconds < base.seconds || counters.hundredths < base.hundredths {
+        let last = lastStatus.map(Base.init) ?? base
+        lastStatus = status
+        if counters.seconds < last.seconds || counters.hundredths < last.hundredths
+            || counters.seconds < base.seconds || counters.hundredths < base.hundredths {
+            ended = .endedEarly
+            endedOnNewWalk = true
+            return [.ended(.endedEarly)]
+        }
+        // The next start from standby resets the counters.
+        if status.mode == Mode.standby {
             ended = .endedEarly
             return [.ended(.endedEarly)]
         }
@@ -223,5 +236,15 @@ public struct WorkoutRun: Sendable {
             stageSecondsLeft: Int(secondsLeft.rounded()), stageKmLeft: kmLeft,
             totalSecondsLeft: Int((secondsLeft + after).rounded()), markerMinutes: (before + done * planned) / 60
         )
+    }
+}
+
+extension WalkRecorder {
+    /// Sets the run's record as the current walk's key and writes it when it changed. A walk that
+    /// started after the run ended on a counter drop does not get the key.
+    public func update(workout run: WorkoutRun) {
+        guard let record = run.record, record != workout, !run.endedOnNewWalk else { return }
+        workout = record
+        flush()
     }
 }

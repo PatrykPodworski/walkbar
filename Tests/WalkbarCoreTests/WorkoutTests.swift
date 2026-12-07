@@ -203,3 +203,11 @@ private let hill = Workout(name: "Hill intervals", stages: [
         #expect(entry("ok.json", "Ok").runnable?.name == "Ok")
     }
 }
+
+@Suite struct WorkoutDistanceFloorTests {
+    @Test func aDistanceBelowOneHundredthFails() {
+        #expect(Workout(name: "Tiny", stages: [Stage(kmh: 3.0, length: .distanceKm(0.000000001))]).firstError
+            == "Stage 1: distance must be above 0 km, two decimals at most")
+        #expect(Workout(name: "Tiny", stages: [Stage(kmh: 3.0, length: .distanceKm(0.01))]).firstError == nil)
+    }
+}

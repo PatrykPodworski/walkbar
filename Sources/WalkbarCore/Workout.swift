@@ -98,7 +98,9 @@ public struct Workout: Equatable, Sendable {
         case .seconds(let seconds):
             return seconds > 0 ? nil : "seconds must be a whole number above 0"
         case .distanceKm(let km):
-            return km > 0 && hasDecimals(km, atMost: 2) ? nil : "distance must be above 0 km, two decimals at most"
+            // The pad counts distance in hundredths, so a distance below one would end at once.
+            let valid = (km * 100).rounded() >= 1 && hasDecimals(km, atMost: 2)
+            return valid ? nil : "distance must be above 0 km, two decimals at most"
         }
     }
 
