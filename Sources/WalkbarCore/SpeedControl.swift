@@ -1,8 +1,11 @@
-/// The panel's main button: Stop, the countdown of a start, or Start.
+/// The panel's main button: Pause, the countdown of a start, Start, Continue and Stop
+/// side by side, or the wait for a Stop.
 public enum MainButton: Equatable, Sendable {
-    case stop(enabled: Bool)
+    case pause(enabled: Bool)
     case starting(secondsLeft: Int?)
     case start
+    case paused
+    case stopping
 }
 
 /// Turns the panel's speed requests into command frames.
@@ -16,6 +19,7 @@ public struct SpeedControl: Sendable {
     public static let maxKmh = 6.0
     public static let startKmh = 2.0
     static let stopSettleSeconds = 2
+    static let endSeconds = 5
     static let pendingSeconds = 15
     static let targetSeconds = 6
 
@@ -27,6 +31,7 @@ public struct SpeedControl: Sendable {
     private var idleSince: Instant?
     private var stopOnRunUntil: Instant?
     private var countdownSinceStop = false
+    private var endAt: Instant?
 
     public init() {}
 
@@ -34,18 +39,30 @@ public struct SpeedControl: Sendable {
         pendingKmh != nil && now < pendingUntil
     }
 
-    /// State 0 can arrive while the belt still slows down, so Start waits until the pad
-    /// has reported idle with speed 0 for 2 s, and for 2 s after a Stop.
+    /// State 0 can arrive while the belt still slows down, so Start and Continue wait until
+    /// the pad has reported idle with speed 0 for 2 s, and for 2 s after a Pause.
     public func mainButton(status: Status?, now: Instant) -> MainButton {
-        guard let status else { return .stop(enabled: false) }
+        guard let status else { return .pause(enabled: false) }
         if let countdown = status.countdown { return .starting(secondsLeft: countdown) }
-        if status.isRunning { return .stop(enabled: true) }
+        if status.isRunning { return .pause(enabled: true) }
         if isStarting(now: now) { return .starting(secondsLeft: nil) }
+        if isEnding(now: now), status.mode != Mode.standby { return .stopping }
         let settle = Double(SpeedControl.stopSettleSeconds)
         let idleLongEnough = idleSince.map { now.seconds(since: $0) >= settle } ?? false
         let stopLongAgo = lastStopAt.map { now.seconds(since: $0) >= settle } ?? true
-        if status.isIdle, status.speedKmh == 0, idleLongEnough, stopLongAgo { return .start }
-        return .stop(enabled: true)
+        if status.isIdle, status.speedKmh == 0, idleLongEnough, stopLongAgo {
+            return status.isPaused ? .paused : .start
+        }
+        return .pause(enabled: true)
+    }
+
+    /// True when the last command was a Stop and the pad has not reported standby within 5 s.
+    public func endFailed(now: Instant) -> Bool {
+        endAt != nil && !isEnding(now: now)
+    }
+
+    private func isEnding(now: Instant) -> Bool {
+        endAt.map { now < $0.adding(seconds: SpeedControl.endSeconds) } ?? false
     }
 
     /// Returns the frames to send now. Speed 0 stops the belt.
@@ -57,6 +74,7 @@ public struct SpeedControl: Sendable {
         } else if kmh > 0 {
             stopOnRunUntil = nil
         }
+        endAt = nil
         let plan = SpeedPlan(status: status, kmh: kmh)
         pendingKmh = plan.pendingKmh
         if kmh == 0 {
@@ -81,8 +99,16 @@ public struct SpeedControl: Sendable {
         return Nudge(kmh: kmh, frames: setSpeed(kmh, status: status, now: now))
     }
 
+    /// Ends a paused walk. The pad resets its counters at the next start from standby.
+    public mutating func end(status: Status, now: Instant) -> [[UInt8]] {
+        guard mainButton(status: status, now: now) == .paused else { return [] }
+        endAt = now
+        return [Frame.switchMode(Mode.standby)]
+    }
+
     public mutating func linkLost() {
         idleSince = nil
+        endAt = nil
     }
 
     /// Returns the frame of a speed that waited for the belt to run, or of a stop that
@@ -92,6 +118,9 @@ public struct SpeedControl: Sendable {
             idleSince = idleSince ?? now
         } else {
             idleSince = nil
+        }
+        if status.mode == Mode.standby {
+            endAt = nil
         }
         if let stopFrames = stopOnRun(status, now: now) {
             return stopFrames
@@ -119,5 +148,13 @@ public struct SpeedControl: Sendable {
             stopOnRunUntil = nil
         }
         return nil
+    }
+}
+
+extension Status {
+    /// The belt is idle with the counters of a walk that the next start continues. A start
+    /// from standby resets the counters.
+    public var isPaused: Bool {
+        isIdle && seconds > 0 && mode != Mode.standby
     }
 }

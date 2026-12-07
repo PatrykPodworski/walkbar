@@ -353,3 +353,56 @@ private func recorder(_ path: URL) -> WalkRecorder {
         #expect(read[1].events(logFolder: folder).count == 75)
     }
 }
+
+@Suite struct EndedByStopTests {
+    private func line(endedAt: Int, commands: [(second: Int, name: String)]?) -> WalkLine? {
+        let timestamps = Timestamps(timeZone: zone)
+        var fields: [(String, JSON)] = [
+            ("started_at", .string(timestamps.text(Instant(at(0))))),
+            ("ended_at", .string(timestamps.text(Instant(at(endedAt))))),
+            ("seconds", .int(endedAt)),
+            ("distance_km", .double(0.5)),
+            ("steps", .int(600)),
+        ]
+        if let commands {
+            fields.append(("commands", .array(commands.map {
+                .object([
+                    ("at", .string(timestamps.text(Instant(at($0.second))))),
+                    ("command", .string($0.name)), ("kmh", .double(0)),
+                ])
+            })))
+        }
+        return WalkLine(line: JSON.object(fields).text)
+    }
+
+    @Test func anEndAtOrAfterTheWalksEndMeansItEndedWithStop() {
+        #expect(line(endedAt: 600, commands: [(598, "stop"), (600, "end")])?.endedByStop == true)
+        #expect(line(endedAt: 600, commands: [(598, "stop"), (605, "end")])?.endedByStop == true)
+    }
+
+    @Test func anEndBeforeTheWalksEndDoesNotCount() {
+        #expect(line(endedAt: 600, commands: [(300, "end"), (310, "start")])?.endedByStop == false)
+        #expect(line(endedAt: 600, commands: [(605, "stop")])?.endedByStop == false)
+    }
+
+    @Test func aLineWithoutCommandsDidNotEndWithStop() {
+        #expect(line(endedAt: 600, commands: nil)?.endedByStop == false)
+        #expect(line(endedAt: 600, commands: [])?.endedByStop == false)
+    }
+
+    @Test func theEndCommandAndTheStandbySampleReachTheLine() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("walks.jsonl")
+        let recorder = recorder(path)
+        walk(recorder, 1...75)
+        idle(recorder, counters: 75, 76...79)
+        recorder.command(at: at(80), name: "end", kmh: 0)
+        let standby = Status(
+            beltState: 4, speedKmh: 0, mode: Mode.standby, seconds: 75, distanceKm: 0.07, steps: 150
+        )
+        recorder.record(standby, frame: frame, at: at(81))
+        let read = WalkLine.read(path)
+        #expect(read.map(\.endedByStop) == [true])
+    }
+}

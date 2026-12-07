@@ -26,7 +26,7 @@ struct PanelView: View {
             HStack {
                 Text("Walkbar").font(.headline)
                 Spacer()
-                Text(stateLabel).foregroundStyle(isRunning ? Color.accentColor : .secondary)
+                Text(header.text).foregroundStyle(header.color)
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -97,34 +97,45 @@ struct PanelView: View {
     @ViewBuilder
     private func mainButton(_ state: MainButton) -> some View {
         switch state {
-        case .stop(let enabled):
-            Button("Stop", action: pad.stop)
-                .buttonStyle(CapsuleButtonStyle(color: .red))
-                .pointerOnHover()
-                .focusable(false)
+        case .pause(let enabled):
+            capsule("Pause", color: .orange, action: pad.pause)
                 .disabled(!enabled)
         case .starting(let secondsLeft):
-            Button(secondsLeft.map { "Starting \($0)" } ?? "Starting", action: pad.stop)
-                .buttonStyle(CapsuleButtonStyle(color: .gray))
-                .pointerOnHover()
-                .focusable(false)
+            capsule(secondsLeft.map { "Starting \($0)" } ?? "Starting", color: .gray, action: pad.pause)
         case .start:
-            Button("Start", action: pad.start)
-                .buttonStyle(CapsuleButtonStyle(color: .green))
-                .pointerOnHover()
-                .focusable(false)
+            capsule("Start", color: .green, action: pad.start)
+        case .paused:
+            HStack {
+                capsule("Continue", color: .green, action: pad.start)
+                capsule("Stop", color: .red, action: pad.end)
+            }
+        case .stopping:
+            capsule("Stopping", color: .gray) {}
+                .disabled(true)
         }
+    }
+
+    private func capsule(_ title: String, color: Color, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(CapsuleButtonStyle(color: color))
+            .pointerOnHover()
+            .focusable(false)
     }
 
     private var isRunning: Bool {
         pad.status?.isRunning ?? false
     }
 
+    private var header: (text: String, color: Color) {
+        if pad.endFailed(at: Date()) { return ("The pad did not go to standby.", .red) }
+        return (stateLabel, isRunning ? .accentColor : .secondary)
+    }
+
     private var stateLabel: String {
-        guard pad.status != nil else { return "Not connected" }
-        if isRunning { return "Running" }
+        guard let status = pad.status else { return "Not connected" }
+        if status.isRunning { return "Running" }
         if case .starting = pad.mainButton(at: Date()) { return "Starting…" }
-        return "Stopped"
+        return status.isPaused ? "Paused" : "Stopped"
     }
 
     private func stat(_ title: String, _ value: String?) -> some View {

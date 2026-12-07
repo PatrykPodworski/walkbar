@@ -18,7 +18,7 @@ private func text(_ second: Int) -> String {
 /// A log line of a walk that starts `from` seconds after 10:00 and ends `to` seconds after it.
 private func line(
     from: Int = 0, to: Int, seconds: Int? = nil, distanceKm: Double = 2.01, kcal: Int? = nil,
-    garmin: GarminRecord? = nil
+    garmin: GarminRecord? = nil, commands: [(second: Int, name: String)] = []
 ) -> WalkLine {
     var fields: [(String, JSON)] = [
         ("started_at", .string(text(from))),
@@ -28,6 +28,9 @@ private func line(
         ("steps", .int(3120)),
     ]
     if let kcal { fields.append(("kcal", .int(kcal))) }
+    fields.append(("commands", .array(commands.map {
+        .object([("at", .string(text($0.second))), ("command", .string($0.name)), ("kmh", .double(0))])
+    })))
     fields.append(("samples_file", .string("sessions/\(Timestamps(timeZone: zone).fileName(at(from))).jsonl")))
     if let garmin { fields.append(("garmin", garmin.json)) }
     return WalkLine(line: JSON.object(fields).text)!
@@ -38,6 +41,13 @@ private func line(
         let walk = line(to: 1800)
         #expect(GarminPush.plan(lines: [walk], now: at(1800 + 540), pushSince: at(-60), body: body) == [])
         #expect(GarminPush.plan(lines: [walk], now: at(1800 + 600), pushSince: at(-60), body: body) == [.push(walk)])
+    }
+
+    @Test func aWalkEndedWithStopIsPushedAtOnce() {
+        let ended = line(to: 1800, commands: [(1795, "stop"), (1830, "end")])
+        #expect(GarminPush.plan(lines: [ended], now: at(1830), pushSince: at(-60), body: body) == [.push(ended)])
+        let paused = line(to: 1800, commands: [(1795, "stop")])
+        #expect(GarminPush.plan(lines: [paused], now: at(1830), pushSince: at(-60), body: body) == [])
     }
 
     @Test func aWalkIsPushedAtOnceWhenANewerWalkFollowsIt() {

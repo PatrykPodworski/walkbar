@@ -31,7 +31,8 @@ public enum GarminPush {
         case waitForBody
     }
 
-    /// A walk is finished when the belt has not moved for this long, or when a newer walk follows it.
+    /// A walk is finished when the belt has not moved for this long, when a newer walk follows
+    /// it, or at once when it ended with the panel's Stop.
     static let finishedAfterSeconds = 600.0
     static let activityType = "walking"
     static let activityName = "Walking pad"
@@ -39,7 +40,8 @@ public enum GarminPush {
     /// Plans the work for each finished walk that ended after `pushSince`, in file order.
     public static func plan(lines: [WalkLine], now: Instant, pushSince: Instant, body: BodyMetrics?) -> [Action] {
         lines.enumerated().compactMap { index, walk in
-            let finished = index < lines.count - 1 || now.seconds(since: walk.endedAt) >= finishedAfterSeconds
+            let finished = index < lines.count - 1 || walk.endedByStop
+                || now.seconds(since: walk.endedAt) >= finishedAfterSeconds
             guard finished, walk.endedAt > pushSince else { return nil }
             guard let garmin = walk.garmin else { return body == nil ? .waitForBody : .push(walk) }
             guard garmin.seconds < walk.seconds else { return nil }
