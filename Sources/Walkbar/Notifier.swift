@@ -1,7 +1,7 @@
 import UserNotifications
 import WalkbarCore
 
-/// Shows the link and Garmin notices as silent macOS notifications. Needs the app bundle.
+/// Shows the link, Garmin and workout notices as silent macOS notifications. Needs the app bundle.
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     override init() {
@@ -20,6 +20,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     func post(_ notice: GarminNotice) {
         post(identifier: "garmin", title: notice.title, body: notice.body)
+    }
+
+    func post(_ notice: WorkoutNotice) {
+        post(identifier: "workout", title: notice.title)
     }
 
     // A fixed identifier makes a new notice replace the older one of its kind in Notification Center.

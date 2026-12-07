@@ -83,6 +83,7 @@ enum MenuBarKey {
     static let distance = "menuBarDistance"
     static let calories = "menuBarCalories"
     static let steps = "menuBarSteps"
+    static let stageLeft = "menuBarStageLeft"
     static let order = "menuBarOrder"
     static let units = "menuBarUnits"
 }
@@ -94,6 +95,7 @@ private struct MenuBarSection: View {
     @AppStorage(MenuBarKey.distance) private var distance = MenuBarItem().distance
     @AppStorage(MenuBarKey.calories) private var calories = MenuBarItem().calories
     @AppStorage(MenuBarKey.steps) private var steps = MenuBarItem().steps
+    @AppStorage(MenuBarKey.stageLeft) private var stageLeft = MenuBarItem().stageLeft
     @AppStorage(MenuBarKey.order) private var storedOrder = MenuBarItem.stored(order: MenuBarItem().order)
     @AppStorage(MenuBarKey.units) private var units = MenuBarItem().units
 
@@ -113,7 +115,7 @@ private struct MenuBarSection: View {
             }
             Toggle("Units", isOn: $units).pointerOnHover()
             Text(
-                "The numbers show while the belt runs. The icon shows when no number does. The arrows change the order."
+                "The numbers show while the belt runs. The icon shows when no number does. The arrows change the order. Stage left shows only during a workout."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -127,6 +129,7 @@ private struct MenuBarSection: View {
         case .distance: $distance
         case .calories: $calories
         case .steps: $steps
+        case .stageLeft: $stageLeft
         }
     }
 
@@ -153,6 +156,7 @@ private extension MenuBarPart {
         case .distance: "Distance"
         case .calories: "Calories"
         case .steps: "Steps"
+        case .stageLeft: "Stage left"
         }
     }
 }

@@ -119,40 +119,73 @@ private let allOff = MenuBarItem(
     }
 
     @Test func noStoredOrderIsTheDefaultOrder() {
-        #expect(MenuBarItem.order(stored: nil) == [.speed, .duration, .distance, .calories, .steps])
-        #expect(MenuBarItem.order(stored: "") == [.speed, .duration, .distance, .calories, .steps])
+        #expect(MenuBarItem.order(stored: nil) == [.speed, .duration, .distance, .calories, .steps, .stageLeft])
+        #expect(MenuBarItem.order(stored: "") == [.speed, .duration, .distance, .calories, .steps, .stageLeft])
     }
 
     @Test func missingPartsComeLastInTheDefaultOrder() {
-        #expect(MenuBarItem.order(stored: "steps,speed") == [.steps, .speed, .duration, .distance, .calories])
+        #expect(
+            MenuBarItem.order(stored: "steps,speed") == [.steps, .speed, .duration, .distance, .calories, .stageLeft]
+        )
     }
 
     @Test func unknownAndRepeatedNamesAreDropped() {
         #expect(
-            MenuBarItem.order(stored: "speed,bogus,speed,steps") == [.speed, .steps, .duration, .distance, .calories]
+            MenuBarItem.order(stored: "speed,bogus,speed,steps")
+                == [.speed, .steps, .duration, .distance, .calories, .stageLeft]
         )
     }
 
     @Test func theStoredOrderReadsBack() {
-        #expect(MenuBarItem.stored(order: MenuBarPart.allCases) == "speed,duration,distance,calories,steps")
-        let order: [MenuBarPart] = [.calories, .steps, .speed, .distance, .duration]
-        #expect(MenuBarItem.stored(order: order) == "calories,steps,speed,distance,duration")
-        #expect(MenuBarItem.order(stored: "calories,steps,speed,distance,duration") == order)
+        #expect(MenuBarItem.stored(order: MenuBarPart.allCases) == "speed,duration,distance,calories,steps,stageLeft")
+        let order: [MenuBarPart] = [.calories, .stageLeft, .steps, .speed, .distance, .duration]
+        #expect(MenuBarItem.stored(order: order) == "calories,stageLeft,steps,speed,distance,duration")
+        #expect(MenuBarItem.order(stored: "calories,stageLeft,steps,speed,distance,duration") == order)
     }
 
     @Test func aMoveSwapsThePartWithItsNeighbor() {
         #expect(
             MenuBarItem.moved(.distance, by: -1, in: MenuBarPart.allCases)
-                == [.speed, .distance, .duration, .calories, .steps]
+                == [.speed, .distance, .duration, .calories, .steps, .stageLeft]
         )
         #expect(
             MenuBarItem.moved(.distance, by: 1, in: MenuBarPart.allCases)
-                == [.speed, .duration, .calories, .distance, .steps]
+                == [.speed, .duration, .calories, .distance, .steps, .stageLeft]
         )
     }
 
     @Test func aMovePastEitherEndChangesNothing() {
         #expect(MenuBarItem.moved(.speed, by: -1, in: MenuBarPart.allCases) == MenuBarPart.allCases)
-        #expect(MenuBarItem.moved(.steps, by: 1, in: MenuBarPart.allCases) == MenuBarPart.allCases)
+        #expect(MenuBarItem.moved(.stageLeft, by: 1, in: MenuBarPart.allCases) == MenuBarPart.allCases)
+    }
+
+    @Test func theStageLeftShowsTheTimeLeftInTheStage() {
+        let stage = Status(beltState: 1, speedKmh: 3.0, mode: 1, seconds: 348, distanceKm: 0.29, steps: 696)
+        var item = MenuBarItem()
+        item.stageLeft = true
+        #expect(item.text(status: stage, kcal: nil, stageSecondsLeft: 252) == "3.0 · 4:12")
+        item.units = true
+        #expect(item.text(status: stage, kcal: nil, stageSecondsLeft: 252) == "3.0 km/h · 4:12 left")
+        #expect(item.text(status: stage, kcal: nil, stageSecondsLeft: 3900) == "3.0 km/h · 1:05:00 left")
+    }
+
+    @Test func theStageLeftWithoutAWorkoutIsLeftOut() {
+        var item = allOff
+        item.stageLeft = true
+        #expect(item.text(status: shortWalk, kcal: nil, stageSecondsLeft: 252) == "4:12")
+        #expect(item.text(status: shortWalk, kcal: nil, stageSecondsLeft: nil) == nil)
+        #expect(item.showsIcon(status: shortWalk, kcal: nil, stageSecondsLeft: nil) == true)
+        #expect(item.showsIcon(status: shortWalk, kcal: nil, stageSecondsLeft: 252) == false)
+    }
+
+    @Test func theStageLeftNeedsARunningBelt() {
+        var item = allOff
+        item.stageLeft = true
+        #expect(item.text(status: stopped, kcal: nil, stageSecondsLeft: 252) == nil)
+        #expect(item.text(status: shortWalk, kcal: nil, stageSecondsLeft: 252) == "4:12")
+    }
+
+    @Test func theStageLeftIsOffByDefault() {
+        #expect(MenuBarItem().text(status: shortWalk, kcal: nil, stageSecondsLeft: 252) == "5.0")
     }
 }

@@ -406,3 +406,90 @@ private func recorder(_ path: URL) -> WalkRecorder {
         #expect(read.map(\.endedByStop) == [true])
     }
 }
+
+@Suite struct WorkoutKeyTests {
+    private let running = WorkoutRecord(
+        name: "Hill intervals", file: "hill-intervals.json", stagesDone: 1, stages: 3, ended: .endedEarly
+    )
+    private let completed = WorkoutRecord(
+        name: "Hill intervals", file: "hill-intervals.json", stagesDone: 3, stages: 3, ended: .completed
+    )
+    private let runningKey = #""samples_file": "sessions/20261130-100000.jsonl", "workout": {"name": "Hill intervals", "file": "hill-intervals.json", "stages_done": 1, "stages": 3, "ended": "ended_early"}"#
+
+    private func lines(_ path: URL) throws -> [String] {
+        try String(contentsOf: path, encoding: .utf8).split(separator: "\n").map(String.init)
+    }
+
+    private func temporaryLog() -> (folder: URL, path: URL) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
+        return (folder, folder.appendingPathComponent("walks.jsonl"))
+    }
+
+    @Test func theKeyFollowsTheSamplesFileAndTheGarminKeyStaysLast() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder(path)
+        walk(recorder, 1...10)
+        recorder.workout = running
+        walk(recorder, 11...75)
+        #expect(try lines(path)[0].hasSuffix(runningKey + "}"))
+        try recorder.markPushed(startedAt: Instant(at(0)), garmin: GarminRecord(activityId: 1001, seconds: 75))
+        #expect(try lines(path)[0].hasSuffix(runningKey + #", "garmin": {"activity_id": 1001, "seconds": 75}}"#))
+        walk(recorder, 76...110)
+        recorder.flush()
+        let line = try lines(path)[0]
+        #expect(line.contains(#""seconds": 110"#))
+        #expect(line.hasSuffix(runningKey + #", "garmin": {"activity_id": 1001, "seconds": 75}}"#))
+    }
+
+    @Test func aChangedKeyIsWrittenWhileTheBeltIsPaused() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder(path)
+        walk(recorder, 1...10)
+        recorder.workout = running
+        walk(recorder, 11...75)
+        idle(recorder, counters: 75, 76...79)
+        recorder.workout = completed
+        recorder.flush()
+        let line = try lines(path)[0]
+        #expect(line.contains(#""stages_done": 3, "stages": 3, "ended": "completed"}"#))
+        #expect(line.contains(#""seconds": 75"#))
+    }
+
+    @Test func aNewWalkHasNoKey() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let recorder = recorder(path)
+        walk(recorder, 1...10)
+        recorder.workout = running
+        walk(recorder, 11...75)
+        recorder.record(status(0), frame: frame, at: at(80))
+        walk(recorder, 1...61, offset: 100)
+        recorder.flush()
+        let lines = try lines(path)
+        #expect(lines.count == 2)
+        #expect(lines[0].contains(#""workout": {"#))
+        #expect(!lines[1].contains("workout"))
+        #expect(recorder.workout == nil)
+    }
+
+    @Test func aRestartedRecorderKeepsTheKey() throws {
+        let (folder, path) = temporaryLog()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = recorder(path)
+        walk(first, 1...10)
+        first.workout = running
+        walk(first, 11...75)
+        first.linkLost(at: at(76))
+        let restarted = recorder(path)
+        #expect(restarted.workout == running)
+        walk(restarted, 90...120)
+        restarted.flush()
+        let lines = try lines(path)
+        #expect(lines.count == 1)
+        #expect(lines[0].contains(#""seconds": 120"#))
+        #expect(lines[0].hasSuffix(runningKey + "}"))
+        #expect(WalkLine.read(path).map(\.workout) == [running])
+    }
+}
