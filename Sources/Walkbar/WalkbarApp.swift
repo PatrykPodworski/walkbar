@@ -37,7 +37,7 @@ struct WalkbarApp: App {
         .menuBarExtraStyle(.window)
 
         Window("Workouts", id: WorkoutsWindow.id) {
-            WorkoutsWindow(library: library)
+            WorkoutsWindow(library: library, pad: pad)
         }
         .defaultSize(width: 720, height: 480)
         .defaultLaunchBehavior(.suppressed)
@@ -49,12 +49,18 @@ struct WorkoutsWindow: View {
     static let id = "workouts"
 
     @ObservedObject var library: WorkoutLibrary
+    let pad: Pad
     @State private var selection: String?
 
     var body: some View {
         WorkoutEditor(
             entries: library.entries, selection: $selection, message: library.message,
             save: { library.save($0, file: $1) },
+            rename: { file, name in
+                let renamed = library.rename(file, to: name)
+                pad.workoutRenamed(file: file, to: renamed, name: name)
+                return renamed
+            },
             create: { selection = library.create() },
             duplicate: { file in library.duplicate(file).map { selection = $0 } },
             delete: { library.delete($0) }

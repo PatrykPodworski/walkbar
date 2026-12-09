@@ -185,6 +185,13 @@ public enum WorkoutFile {
             + stages.joined(separator: ",\n") + "\n  ]\n}\n"
     }
 
+    /// The file that a rename of the workout in `current` moves to, or nil when the file stays.
+    /// A move that changes only the case is nil too: the Mac's file system ignores case.
+    public static func renamedFile(current: String, name: String, taken: Set<String>) -> String? {
+        let file = slug(name, taken: taken.subtracting([current]))
+        return file.lowercased() == current.lowercased() ? nil : file
+    }
+
     /// The file name for a new workout: the name folded to lower-case ASCII, with a number when taken.
     public static func slug(_ name: String, taken: Set<String>) -> String {
         let folded = (name.applyingTransform(StringTransform("Any-Latin; Latin-ASCII"), reverse: false) ?? name)

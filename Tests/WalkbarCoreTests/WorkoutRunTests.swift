@@ -268,3 +268,20 @@ private func started(_ workout: Workout = hill) -> WorkoutRun {
         #expect(run.statusReceived(running(600), now: at(601)).count == 2)
     }
 }
+
+@Suite struct WorkoutRunRenameTests {
+    @Test func aRenameSetsTheNameAndFileOfTheRecordAndKeepsTheStage() {
+        var run = started()
+        _ = run.statusReceived(running(600, km: 0.5), now: at(601))
+        run.rename(name: "Hill", file: "hill.json")
+        #expect(run.record == WorkoutRecord(name: "Hill", file: "hill.json", stagesDone: 1, stages: 3, ended: .endedEarly))
+        #expect(run.progress.name == "Hill")
+        #expect(run.progress.stageNumber == 2)
+        #expect(run.progress.stageKmLeft == 1.0)
+        #expect(run.progress.stageSecondsLeft == 720)
+        #expect(run.statusReceived(running(801, km: 1.5, kmh: 5.0), now: at(802)) == [
+            .setSpeed(kmh: 3.0, command: "stage"),
+            .notify(.stage(number: 3, of: 3, stage: Stage(kmh: 3.0, length: .seconds(300)))),
+        ])
+    }
+}

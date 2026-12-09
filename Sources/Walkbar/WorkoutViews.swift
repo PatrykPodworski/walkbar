@@ -84,6 +84,8 @@ struct WorkoutEditor: View {
     @Binding var selection: String?
     let message: String?
     let save: (Workout, String) -> Void
+    /// Takes the file and the new name, and returns the file the workout has now.
+    let rename: (String, String) -> String
     let create: () -> Void
     let duplicate: (String) -> Void
     let delete: (String) -> Void
@@ -141,7 +143,7 @@ struct WorkoutEditor: View {
         if let entry = selected {
             switch entry.result {
             case .success(let workout):
-                WorkoutForm(file: entry.file, workout: workout, save: save)
+                WorkoutForm(file: entry.file, workout: workout, save: save, rename: renameFile)
                     .id(entry.file)
             case .failure(let error):
                 VStack(alignment: .leading, spacing: 10) {
@@ -155,6 +157,14 @@ struct WorkoutEditor: View {
             Text(entries.isEmpty ? "No workouts. Press + to make one." : "No workout selected")
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// A click on another workout can blur the name field after the selection has moved.
+    private func renameFile(_ file: String, name: String) {
+        let renamed = rename(file, name)
+        if selection == file {
+            selection = renamed
         }
     }
 }
@@ -221,12 +231,14 @@ private struct StageDraft: Identifiable, Equatable {
 /// The selected workout. Each change after which the whole workout passes the checks goes to its file at once.
 private struct WorkoutForm: View {
     private enum Field: Hashable {
+        case name
         case length(UUID)
     }
 
     let file: String
     let workout: Workout
     let save: (Workout, String) -> Void
+    let rename: (String, String) -> Void
 
     @State private var name: String
     @State private var stages: [StageDraft]
@@ -234,10 +246,14 @@ private struct WorkoutForm: View {
     @State private var stored: Workout
     @FocusState private var focus: Field?
 
-    init(file: String, workout: Workout, save: @escaping (Workout, String) -> Void) {
+    init(
+        file: String, workout: Workout, save: @escaping (Workout, String) -> Void,
+        rename: @escaping (String, String) -> Void
+    ) {
         self.file = file
         self.workout = workout
         self.save = save
+        self.rename = rename
         _name = State(initialValue: workout.name)
         _stages = State(initialValue: workout.stages.map(StageDraft.init))
         _stored = State(initialValue: workout)
@@ -253,6 +269,8 @@ private struct WorkoutForm: View {
             TextField("Name", text: $name)
                 .textFieldStyle(.roundedBorder)
                 .font(.title3)
+                .focused($focus, equals: .name)
+                .onSubmit(renameFile)
             problem(problems[.name])
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
@@ -282,8 +300,10 @@ private struct WorkoutForm: View {
             stages = onDisk.stages.map(StageDraft.init)
         }
         .onChange(of: focus) { left, _ in
-            if case .length(let id)? = left {
-                formatLength(id)
+            switch left {
+            case .length(let id)?: formatLength(id)
+            case .name?: renameFile()
+            case nil: break
             }
         }
     }
@@ -350,6 +370,12 @@ private struct WorkoutForm: View {
         if let text {
             Text(text).font(.caption).foregroundStyle(.red)
         }
+    }
+
+    /// The file follows only a name that is in the file: one that passed the checks and was saved.
+    private func renameFile() {
+        guard name == stored.name else { return }
+        rename(file, name)
     }
 
     /// A typed time shows as `m:ss` once the field is left.
