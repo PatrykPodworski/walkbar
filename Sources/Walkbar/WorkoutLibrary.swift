@@ -49,6 +49,27 @@ final class WorkoutLibrary: ObservableObject {
         reload()
     }
 
+    /// Moves the file to the slug of `name`. Returns the file it has now. A file that is gone, because
+    /// it moved or went to the Trash, stays as it is.
+    func rename(_ file: String, to name: String) -> String {
+        // A file written since the last poll is taken too.
+        reload()
+        guard signatures[file] != nil,
+              let target = WorkoutFile.renamedFile(current: file, name: name, taken: Set(signatures.keys)) else {
+            return file
+        }
+        var moved = file
+        do {
+            try FileManager.default.moveItem(at: url(file), to: url(target))
+            moved = target
+            message = nil
+        } catch {
+            message = "Workouts: \(error.localizedDescription)"
+        }
+        reload()
+        return moved
+    }
+
     /// Returns the new file.
     func create() -> String {
         add(Workout(name: "New workout", stages: [Stage(kmh: 3.0, length: .seconds(600))]))

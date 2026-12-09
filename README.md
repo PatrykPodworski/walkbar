@@ -87,7 +87,7 @@ Pick a workout in the `Workouts` menu. You can pick one when the belt runs, or w
 - The list on the left shows the workouts. `+` makes a new workout, the second button duplicates the selected one, and the trash button moves its file to the Trash.
 - On the right are the name and the stages. Each stage has a speed, `Time` or `Distance`, and the length. Type a time as `10:00`, `1:30` or `1:05:00`. A number alone is minutes: `10` is 10:00. The arrows move a stage, and the minus button removes it. `Add stage` copies the last stage.
 - The app saves each change at once when the whole workout passes the checks. While a field holds an invalid value, the error shows under it and the app saves nothing.
-- A new workout gets a file name from its name, such as `spacer-pod-gore.json` for "Spacer pod górę". A rename changes only the name in the file.
+- A new workout gets a file name from its name, such as `spacer-pod-gore.json` for "Spacer pod górę". A rename in the editor renames the file too, when you leave the name field or press Return. A name that is taken gets a number, such as `hill-2.json`. The app does not rename a file on load, so a file that an agent wrote keeps its name until you rename the workout in the editor. A rename of a running workout applies at once to the walk's `workout` key. Old walks keep the file name they had.
 - A file that the app cannot read shows only its error and `Delete`.
 
 ## Notifications

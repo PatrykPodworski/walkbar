@@ -173,6 +173,32 @@ private let hill = Workout(name: "Hill intervals", stages: [
             == "hill-intervals-3.json")
         #expect(WorkoutFile.slug("Hill intervals", taken: ["Hill-Intervals.json"]) == "hill-intervals-2.json")
     }
+
+    @Test func aRenameMovesTheFileToTheSlugOfTheNewName() {
+        #expect(WorkoutFile.renamedFile(current: "new-workout.json", name: "3-5x3min piramid", taken: ["new-workout.json"])
+            == "3-5x3min-piramid.json")
+    }
+
+    @Test func aRenameToTheSameSlugKeepsTheFile() {
+        #expect(WorkoutFile.renamedFile(current: "hill.json", name: "Hill!", taken: ["hill.json"]) == nil)
+        #expect(WorkoutFile.renamedFile(current: "hill.json", name: "Hill.", taken: ["hill.json"]) == nil)
+        #expect(WorkoutFile.renamedFile(current: "hill.json", name: "Hill 2", taken: ["hill.json"]) == "hill-2.json")
+    }
+
+    @Test func aRenameToASlugOfAnotherFileGetsANumber() {
+        #expect(WorkoutFile.renamedFile(current: "flat.json", name: "Hill", taken: ["flat.json", "hill.json"])
+            == "hill-2.json")
+    }
+
+    @Test func theFilesOwnNameIsNotTaken() {
+        #expect(WorkoutFile.renamedFile(current: "hill-2.json", name: "Hill", taken: ["hill.json", "hill-2.json"]) == nil)
+        #expect(WorkoutFile.renamedFile(current: "hill-2.json", name: "Hill", taken: ["hill-2.json"]) == "hill.json")
+    }
+
+    @Test func aRenameThatDiffersOnlyInCaseKeepsTheFile() {
+        #expect(WorkoutFile.renamedFile(current: "Hill.json", name: "Hill", taken: ["Hill.json"]) == nil)
+        #expect(WorkoutFile.renamedFile(current: "Hill.json", name: "Hills", taken: ["Hill.json"]) == "hills.json")
+    }
 }
 
 @Suite struct WorkoutEntryTests {

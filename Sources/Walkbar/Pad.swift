@@ -114,6 +114,15 @@ final class Pad: NSObject, ObservableObject {
         command(status.isRunning ? "stage" : "start", run.currentKmh)
     }
 
+    /// The editor renamed a workout's file. The running workout takes the new name and file, so that
+    /// the walk's log line names them.
+    func workoutRenamed(file: String, to renamed: String, name: String) {
+        guard var run = workout, run.file == file else { return }
+        run.rename(name: name, file: renamed)
+        workout = run
+        recorder.update(workout: run)
+    }
+
     /// Ends the workout and leaves the belt as it is.
     func endWorkout() {
         guard var run = workout else { return }

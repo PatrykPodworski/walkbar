@@ -85,8 +85,8 @@ public struct WorkoutRun: Sendable {
         }
     }
 
-    public let workout: Workout
-    public let file: String
+    public private(set) var workout: Workout
+    public private(set) var file: String
     public private(set) var ended: WorkoutEnd?
     /// The run ended because the pad's counters went down: they belong to a new walk.
     public private(set) var endedOnNewWalk = false
@@ -128,6 +128,12 @@ public struct WorkoutRun: Sendable {
     /// it asked for.
     public mutating func commandSent(now: Instant) {
         lastCommandAt = now
+    }
+
+    /// The stages stay as they were at the start.
+    public mutating func rename(name: String, file: String) {
+        workout.name = name
+        self.file = file
     }
 
     public mutating func end() {
