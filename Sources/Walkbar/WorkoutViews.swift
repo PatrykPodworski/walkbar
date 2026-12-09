@@ -245,6 +245,8 @@ private struct WorkoutForm: View {
     /// The workout in the file, as far as this form knows.
     @State private var stored: Workout
     @FocusState private var focus: Field?
+    /// The name field has had focus since the last rename.
+    @State private var editsName = false
 
     init(
         file: String, workout: Workout, save: @escaping (Workout, String) -> Void,
@@ -299,11 +301,21 @@ private struct WorkoutForm: View {
             name = onDisk.name
             stages = onDisk.stages.map(StageDraft.init)
         }
-        .onChange(of: focus) { left, _ in
+        .onChange(of: focus) { left, entered in
+            if entered == .name {
+                editsName = true
+            }
             switch left {
             case .length(let id)?: formatLength(id)
             case .name?: renameFile()
             case nil: break
+            }
+        }
+        // A click on another workout or a close of the window can remove the form before the focus
+        // change reaches it.
+        .onDisappear {
+            if editsName {
+                renameFile()
             }
         }
     }
@@ -372,9 +384,11 @@ private struct WorkoutForm: View {
         }
     }
 
-    /// The file follows only a name that is in the file: one that passed the checks and was saved.
+    /// The file follows only a form that is all in the file, so that a rename, which builds the form
+    /// again from the file, loses no typed value.
     private func renameFile() {
-        guard name == stored.name else { return }
+        guard draft == stored else { return }
+        editsName = false
         rename(file, name)
     }
 

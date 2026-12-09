@@ -49,11 +49,13 @@ final class WorkoutLibrary: ObservableObject {
         reload()
     }
 
-    /// Moves the file to the slug of `name`. Returns the file it has now.
+    /// Moves the file to the slug of `name`. Returns the file it has now. A file that is gone, because
+    /// it moved or went to the Trash, stays as it is.
     func rename(_ file: String, to name: String) -> String {
         // A file written since the last poll is taken too.
         reload()
-        guard let target = WorkoutFile.renamedFile(current: file, name: name, taken: Set(signatures.keys)) else {
+        guard signatures[file] != nil,
+              let target = WorkoutFile.renamedFile(current: file, name: name, taken: Set(signatures.keys)) else {
             return file
         }
         var moved = file
