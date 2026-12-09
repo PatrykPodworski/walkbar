@@ -23,7 +23,7 @@ The first launch moves an existing `~/Library/Application Support/WalkingPad` fo
 
 Click the walking figure in the menu bar.
 
-Settings chooses what the menu bar item shows: the icon, the speed, the duration, the distance, the calories and the steps. The numbers show while the belt runs. The icon shows when no number does. The calories need height and weight. The arrows in Settings change the order of the numbers. Units adds the units to the numbers.
+Settings chooses what the menu bar item shows: the icon, the speed, the duration, the distance, the calories, the steps and the stage left. The numbers show while the belt runs. Stage left shows only during a workout: the time left in the current stage, such as `4:12` (`4:12 left` with Units). The icon shows when no number does. The calories need height and weight. The arrows in Settings change the order of the numbers. Units adds the units to the numbers.
 
 - A preset button (2 to 6 km/h) starts the belt, or changes the speed when the belt runs.
 - `− 0.5` and `+ 0.5` change the speed. They work only while the belt runs.
@@ -34,12 +34,65 @@ Settings chooses what the menu bar item shows: the icon, the speed, the duration
 - During the pad's start countdown, the button shows `Starting 4` to `Starting 1`. A click on it sends a pause. The pad may ignore a pause during its countdown, so the app sends it again as soon as the belt runs. This also works for a start from the remote.
 - Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts, pauses or stops the belt. The panel's buttons do not take keyboard focus.
 - `Settings` in the footer opens the height and weight fields and the Garmin Connect push. The height is entered in centimeters, the weight in kilograms. `Done` returns to the controls.
+- `Workouts` in the footer lists the workouts and starts the one you pick. See [Workouts](#workouts).
 
 The app accepts speeds from 0.5 to 6.0 km/h.
 
+## Workouts
+
+A workout is a plan for a walk: an ordered list of stages. A stage is a speed, held for a time or for a distance. For example: 10 minutes at 3 km/h, then 1 km at 5 km/h, then 5 minutes at 3 km/h.
+
+### Files
+
+Each workout is one JSON file in `~/Library/Application Support/Walkbar/workouts/`. You can write the files by hand or with an agent. Any file name that ends in `.json` works.
+
+```json
+{
+  "name": "Hill intervals",
+  "stages": [
+    {"kmh": 3.0, "seconds": 600},
+    {"kmh": 5.0, "distance_km": 1.0},
+    {"kmh": 3.0, "seconds": 300}
+  ]
+}
+```
+
+- A stage has `kmh` and exactly one of `seconds` (belt time) or `distance_km`.
+- `kmh` is 0.5 to 6.0, with one decimal at most, because the pad takes speed in steps of 0.1 km/h. `seconds` is a whole number above 0. `distance_km` is above 0, with two decimals at most, because the pad counts distance in 0.01 km.
+- The app ignores other keys. A save from the editor removes them.
+- The app checks the folder every 2 seconds. A new, changed or removed file shows in the list within 2 seconds.
+- A file that fails a check shows in the list with its error, and you cannot start it. The errors are `Not a JSON object`, `Missing name`, `No stages`, and for a stage, for example `Stage 2: missing kmh`, `Stage 2: speed must be 0.5–6.0 km/h`, `Stage 2: speed must have one decimal at most`, `Stage 2: set seconds or distance_km`, `Stage 2: seconds must be a whole number above 0` and `Stage 2: distance must be above 0 km, two decimals at most`.
+- The list is sorted by name.
+
+### Running a workout
+
+Pick a workout in the `Workouts` menu. You can pick one when the belt runs, or when the panel shows `Start`, or `Continue` and `Stop`. When the belt runs, stage 1 starts at once. Otherwise the belt starts at the speed of stage 1: a paused walk continues, and a stopped walk starts a new walk.
+
+- Stage time is belt time, and a distance stage counts the pad's distance. When the belt stops, the stage stops too.
+- At the end of a stage, the app sends the speed of the next stage.
+- During a workout, the panel shows the workout's name, a chart of speed over the planned time with a marker at now, the current stage with the time or distance left, and the total time left. The presets, `− 0.5`, `+ 0.5` and the arrow keys are not available.
+- `Pause` stops the belt. `Continue` starts the belt at the speed of the current stage. `Stop` ends the walk and the workout.
+- `End workout` ends the workout and does not change the belt. The normal controls come back.
+- The remote can still change the speed. When the speed differs from the stage speed for more than 6 seconds after the app last sent a command, the app sends the stage speed again.
+- After the last stage, the app pauses the belt. Put a cool-down in the workout as a stage.
+- When the pad goes to standby or resets its counters, the workout ends.
+- When the link is lost, the pad keeps its speed. When the link comes back, the workout continues at the stage that the counters show.
+- A workout does not continue after the app quits.
+- A change to the file of a running workout applies at its next start.
+
+### Editor
+
+`Edit workouts…` in the `Workouts` menu opens the editor window.
+
+- The list on the left shows the workouts. `+` makes a new workout, the second button duplicates the selected one, and the trash button moves its file to the Trash.
+- On the right are the name and the stages. Each stage has a speed, `Time` or `Distance`, and the length. Type a time as `10:00`, `1:30` or `1:05:00`. A number alone is minutes: `10` is 10:00. The arrows move a stage, and the minus button removes it. `Add stage` copies the last stage.
+- The app saves each change at once when the whole workout passes the checks. While a field holds an invalid value, the error shows under it and the app saves nothing.
+- A new workout gets a file name from its name, such as `spacer-pod-gore.json` for "Spacer pod górę". A rename changes only the name in the file.
+- A file that the app cannot read shows only its error and `Delete`.
+
 ## Notifications
 
-The app notifies when the link to the pad is made or lost, after the change has lasted 5 seconds. With the Garmin push on, the app also notifies when it sends a walk to Garmin Connect, and again when Garmin received it or the push failed. A walk that fails again on a retry does not notify again. The notifications are silent. macOS asks for permission at the first launch. Turn them off in System Settings > Notifications > Walkbar.
+The app notifies when the link to the pad is made or lost, after the change has lasted 5 seconds. With the Garmin push on, the app also notifies when it sends a walk to Garmin Connect, and again when Garmin received it or the push failed. A walk that fails again on a retry does not notify again. During a workout, the app notifies at the start of each stage from stage 2 on, such as `Stage 3/5: 5.0 km/h for 10 min`, and at the end of the last stage: `Workout done: Hill intervals`. A workout that you end has no notification. The notifications are silent. macOS asks for permission at the first launch. Turn them off in System Settings > Notifications > Walkbar.
 
 ## Walk log
 
@@ -63,10 +116,11 @@ The KS Fit app does not record walks that this app controls, so the app keeps it
 - `kcal` is the calories estimate. It is written only when height and weight are set in Settings.
 - `segments` are the periods at one speed that lasted 5 seconds or more. Shorter periods are steps of a ramp.
 - `pauses` are the periods at speed 0 between two periods of movement.
-- `commands` are the commands from the panel: `speed`, `start` (Start and Continue), `nudge`, `stop` (Pause) and `end` (Stop). A speed change from the physical remote shows only in `segments`.
+- `commands` are the commands from the panel: `speed`, `start` (Start and Continue), `nudge`, `stop` (Pause) and `end` (Stop). A workout adds `stage` (the speed of a new stage on a running belt) and `hold` (the stage speed again after a change from the remote). A speed change from the physical remote shows only in `segments`.
 - `device` describes the Bluetooth module of the pad.
 - A walk gets its line after 60 seconds. The app rewrites the line every 30 seconds and when the belt stops.
 - A new line starts when the pad resets its counters.
+- `workout` is on a walk that ran a workout: `{"name": "Hill intervals", "file": "hill-intervals.json", "stages_done": 3, "stages": 3, "ended": "completed"}`. `ended` is `completed` after the last stage, and `ended_early` otherwise. The key shows from the first write after the belt runs under the workout, with `ended_early`, so a walk during which the app quit reads as ended early. A second workout in the same walk replaces the key.
 - `garmin` is on a walk that the app pushed to Garmin Connect: `{"activity_id": 1234567890, "seconds": 1800}`. `seconds` is the belt time at the push. The key is always the last one.
 
 ### `sessions/<start>.jsonl`: the raw data of one walk
@@ -118,8 +172,8 @@ The app looks for `garmin` in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/loca
 
 ## Code
 
-- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary, the menu bar text, and the Garmin push plan and garmin-cli runner.
-- `Sources/Walkbar`: the CoreBluetooth link (`Pad.swift`), the Garmin sync loop (`GarminSync.swift`) and the SwiftUI panel.
+- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary, the menu bar text, the workout files and their runner, and the Garmin push plan and garmin-cli runner.
+- `Sources/Walkbar`: the CoreBluetooth link (`Pad.swift`), the Garmin sync loop (`GarminSync.swift`), the workouts folder (`WorkoutLibrary.swift`), the SwiftUI panel and the workout editor.
 
 ## Tests
 

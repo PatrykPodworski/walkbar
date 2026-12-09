@@ -29,6 +29,7 @@ final class Pad: NSObject, ObservableObject {
     @Published private(set) var logMessage: String?
     @Published private(set) var kcal: Double?
     @Published private(set) var garminMessage: String?
+    @Published private(set) var workout: WorkoutRun?
 
     private static let service = CBUUID(string: "FE00")
     private static let notifyCharacteristic = CBUUID(string: "FE01")
@@ -91,11 +92,33 @@ final class Pad: NSObject, ObservableObject {
         command("speed", kmh)
     }
 
-    /// Start, or Continue of a paused walk.
+    /// Start, or Continue of a paused walk. Under a workout, the belt starts at the stage's speed.
     func start() {
         let button = mainButton(at: Date())
         guard button == .start || button == .paused else { return }
-        command("start", SpeedControl.startKmh)
+        command("start", workout?.currentKmh ?? SpeedControl.startKmh)
+    }
+
+    /// The safety rules of Start: no start during a countdown, a pending start, a Stop or the settle time.
+    func canStartWorkout(at date: Date) -> Bool {
+        guard workout == nil, let status else { return false }
+        let button = mainButton(at: date)
+        return (status.isRunning && !control.isStarting(now: Instant(date))) || button == .start || button == .paused
+    }
+
+    /// Stage 1 starts now on a running belt, or with the start of the belt.
+    func startWorkout(_ picked: Workout, file: String) {
+        guard canStartWorkout(at: Date()), let status else { return }
+        let run = WorkoutRun(workout: picked, file: file, status: status)
+        workout = run
+        command(status.isRunning ? "stage" : "start", run.currentKmh)
+    }
+
+    /// Ends the workout and leaves the belt as it is.
+    func endWorkout() {
+        guard var run = workout else { return }
+        run.end()
+        finish(run)
     }
 
     func mainButton(at date: Date) -> MainButton {
@@ -119,12 +142,14 @@ final class Pad: NSObject, ObservableObject {
         guard !frames.isEmpty else { return }
         recorder.command(at: now, name: "end", kmh: 0)
         frames.forEach(send)
+        endWorkout()
     }
 
     func nudge(_ delta: Double) {
         let now = Date()
         guard let status, let nudge = control.nudge(delta, status: status, now: Instant(now)) else { return }
         recorder.command(at: now, name: "nudge", kmh: nudge.kmh)
+        workout?.commandSent(now: Instant(now))
         nudge.frames.forEach(send)
     }
 
@@ -133,6 +158,7 @@ final class Pad: NSObject, ObservableObject {
         let now = Date()
         let frames = control.setSpeed(kmh, status: status, now: Instant(now))
         recorder.command(at: now, name: name, kmh: kmh)
+        workout?.commandSent(now: Instant(now))
         frames.forEach(send)
         isStarting = control.isStarting(now: Instant(now))
     }
@@ -143,9 +169,38 @@ final class Pad: NSObject, ObservableObject {
         self.status = status
         recorder.record(status, frame: frame, at: now)
         kcal = recorder.currentKcal()
-        control.statusReceived(status, now: Instant(now)).forEach(send)
+        let frames = control.statusReceived(status, now: Instant(now))
+        if !frames.isEmpty {
+            workout?.commandSent(now: Instant(now))
+        }
+        frames.forEach(send)
         isStarting = control.isStarting(now: Instant(now))
+        // After `recorder.record`, which clears the workout key when a new walk starts.
+        runWorkout(status, at: now)
         logMessage = recorder.lastError.map { "Walk log: \($0.localizedDescription)" } ?? moveMessage
+    }
+
+    private func runWorkout(_ status: Status, at now: Date) {
+        guard var run = workout else { return }
+        let actions = run.statusReceived(status, now: Instant(now))
+        workout = run
+        for action in actions {
+            switch action {
+            case .setSpeed(let kmh, let name): command(name, kmh)
+            case .pause: pause()
+            case .notify(let notice): notifier.post(notice)
+            case .ended: break
+            }
+        }
+        recorder.update(workout: run)
+        if run.ended != nil {
+            workout = nil
+        }
+    }
+
+    private func finish(_ run: WorkoutRun) {
+        recorder.update(workout: run)
+        workout = nil
     }
 
     private func settingsChanged() {

@@ -2,7 +2,7 @@ import Foundation
 
 /// The numbers of the menu bar item. The case order is the default order.
 public enum MenuBarPart: String, CaseIterable, Sendable {
-    case speed, duration, distance, calories, steps
+    case speed, duration, distance, calories, steps, stageLeft
 }
 
 /// The parts of the menu bar item: the icon and the numbers that show while the belt runs.
@@ -13,12 +13,13 @@ public struct MenuBarItem: Equatable, Sendable {
     public var distance: Bool
     public var calories: Bool
     public var steps: Bool
+    public var stageLeft: Bool
     public var order: [MenuBarPart]
     public var units: Bool
 
     public init(
         icon: Bool = true, speed: Bool = true, duration: Bool = false,
-        distance: Bool = false, calories: Bool = false, steps: Bool = false,
+        distance: Bool = false, calories: Bool = false, steps: Bool = false, stageLeft: Bool = false,
         order: [MenuBarPart] = MenuBarPart.allCases, units: Bool = false
     ) {
         self.icon = icon
@@ -27,6 +28,7 @@ public struct MenuBarItem: Equatable, Sendable {
         self.distance = distance
         self.calories = calories
         self.steps = steps
+        self.stageLeft = stageLeft
         self.order = order
         self.units = units
     }
@@ -54,16 +56,19 @@ public struct MenuBarItem: Equatable, Sendable {
         return moved
     }
 
-    /// Nil when the belt does not run or no part is left to show.
-    public func text(status: Status?, kcal: Double?) -> String? {
+    /// Nil when the belt does not run or no part is left to show. `stageSecondsLeft` is nil
+    /// when no workout runs.
+    public func text(status: Status?, kcal: Double?, stageSecondsLeft: Int? = nil) -> String? {
         guard let status, status.isRunning else { return nil }
-        let parts = order.compactMap { shows($0) ? number($0, status: status, kcal: kcal) : nil }
+        let parts = order.compactMap { part in
+            shows(part) ? number(part, status: status, kcal: kcal, stageSecondsLeft: stageSecondsLeft) : nil
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// The item is the only way to open the panel, so the icon shows whenever no number does.
-    public func showsIcon(status: Status?, kcal: Double?) -> Bool {
-        icon || text(status: status, kcal: kcal) == nil
+    public func showsIcon(status: Status?, kcal: Double?, stageSecondsLeft: Int? = nil) -> Bool {
+        icon || text(status: status, kcal: kcal, stageSecondsLeft: stageSecondsLeft) == nil
     }
 
     private func shows(_ part: MenuBarPart) -> Bool {
@@ -73,25 +78,22 @@ public struct MenuBarItem: Equatable, Sendable {
         case .distance: distance
         case .calories: calories
         case .steps: steps
+        case .stageLeft: stageLeft
         }
     }
 
-    private func number(_ part: MenuBarPart, status: Status, kcal: Double?) -> String? {
+    private func number(_ part: MenuBarPart, status: Status, kcal: Double?, stageSecondsLeft: Int?) -> String? {
         switch part {
         case .speed: withUnit(String(format: "%.1f", status.speedKmh), "km/h")
-        case .duration: MenuBarItem.time(status.seconds)
+        case .duration: StageInput.text(seconds: status.seconds)
         case .distance: withUnit(String(format: "%.2f", status.distanceKm), "km")
         case .calories: kcal.map { withUnit("\(Int($0.rounded()))", "kcal") }
         case .steps: withUnit("\(status.steps)", "steps")
+        case .stageLeft: stageSecondsLeft.map { withUnit(StageInput.text(seconds: $0), "left") }
         }
     }
 
     private func withUnit(_ number: String, _ unit: String) -> String {
         units ? "\(number) \(unit)" : number
-    }
-
-    private static func time(_ seconds: Int) -> String {
-        let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60)
-        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
     }
 }

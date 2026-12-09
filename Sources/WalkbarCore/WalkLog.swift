@@ -74,6 +74,7 @@ public struct WalkLine: Equatable, Sendable {
     public let kcal: Int?
     public let samplesFile: String?
     public var garmin: GarminRecord?
+    public let workout: WorkoutRecord?
     /// The walk ended with the panel's Stop: an `end` command at or after `ended_at`.
     public let endedByStop: Bool
 
@@ -93,6 +94,7 @@ public struct WalkLine: Equatable, Sendable {
         kcal = record["kcal"] as? Int
         samplesFile = record["samples_file"] as? String
         garmin = GarminRecord(record["garmin"])
+        workout = WorkoutRecord(record["workout"])
         let commands = record["commands"] as? [[String: Any]] ?? []
         endedByStop = commands.contains { command in
             guard command["command"] as? String == "end",
@@ -127,6 +129,8 @@ public final class WalkRecorder {
 
     public private(set) var lastError: Error?
     public var body: BodyMetrics?
+    /// The `workout` key of the current walk. A change is written at the next `flush()`.
+    public var workout: WorkoutRecord?
 
     private let path: URL
     private let timestamps: Timestamps
@@ -140,13 +144,17 @@ public final class WalkRecorder {
     private var previous: Counters?
     private var linkWasLost = false
     private var garmin: GarminRecord?
+    private var savedWorkout: WorkoutRecord?
 
     public init(path: URL, timeZone: TimeZone = .current) {
         self.path = path
         timestamps = Timestamps(timeZone: timeZone)
         let last = WalkRecorder.lines(of: path).last
         walk = last.flatMap(Walk.init(line:))
-        garmin = last.flatMap(WalkLine.init(line:))?.garmin
+        let line = last.flatMap(WalkLine.init(line:))
+        garmin = line?.garmin
+        workout = line?.workout
+        savedWorkout = workout
         saved = walk
         if let walk {
             let samples = path.deletingLastPathComponent().appendingPathComponent(walk.samplesFile(timestamps))
@@ -199,6 +207,7 @@ public final class WalkRecorder {
             lastSample = nil
             linkWasLost = false
             garmin = nil
+            workout = nil
         }
         addSample(status, frame: frame.hex, at: now)
         if counters == previous || saveIsDue {
@@ -229,7 +238,7 @@ public final class WalkRecorder {
 
     public func flush() {
         guard let walk, walk.counters.seconds >= WalkRecorder.minWalkSeconds,
-              walk != saved || savedEvents < events.count
+              walk != saved || savedEvents < events.count || workout != savedWorkout
         else { return }
         do {
             let samples = path.deletingLastPathComponent().appendingPathComponent(walk.samplesFile(timestamps))
@@ -246,10 +255,11 @@ public final class WalkRecorder {
             let summary = walk.totals(timestamps) + kcal + WalkSummary(events: events).json(timestamps) + [
                 ("device", .object(device.map { ($0.0, .string($0.1)) })),
                 ("samples_file", .string(walk.samplesFile(timestamps))),
-            ] + (garmin.map { [("garmin", $0.json)] } ?? [])
+            ] + (workout.map { [("workout", $0.json)] } ?? []) + (garmin.map { [("garmin", $0.json)] } ?? [])
             lines.append(JSON.object(summary).text)
             try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: path, options: .atomic)
             saved = walk
+            savedWorkout = workout
             lastError = nil
         } catch {
             lastError = error
