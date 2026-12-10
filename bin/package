@@ -1,0 +1,32 @@
+#!/bin/sh
+# Builds build/Walkbar.zip, the download for other people: one app for Apple
+# silicon and Intel Macs. Also updates build/Walkbar.app.
+# Run it on an Apple silicon Mac. The app is signed ad hoc and not notarized.
+set -e
+cd "$(dirname "$0")/.."
+STAGING=build/package
+APP="$STAGING/Walkbar.app"
+BINARY="$APP/Contents/MacOS/Walkbar"
+ZIP=build/Walkbar.zip
+# A second --arch needs Xcode, so the Intel build is separate and lipo joins them.
+INTEL="--triple x86_64-apple-macosx15.0 --scratch-path .build/x86_64"
+
+bin/build-app
+swift build -c release --product Walkbar -Xswiftc -Osize $INTEL
+INTEL_BINARY="$(swift build -c release $INTEL --show-bin-path)/Walkbar"
+
+if [ -e "$STAGING" ]; then
+  trash "$STAGING"
+fi
+mkdir -p "$STAGING"
+ditto build/Walkbar.app "$APP"
+lipo -create build/Walkbar.app/Contents/MacOS/Walkbar "$INTEL_BINARY" -output "$BINARY"
+strip -x "$BINARY"
+codesign --force --sign - "$APP"
+codesign --verify --strict "$APP"
+lipo "$BINARY" -verify_arch arm64 x86_64
+
+ditto -c -k --keepParent "$APP" "$ZIP"
+VERSION="$(plutil -extract CFBundleShortVersionString raw Info.plist)"
+echo "Walkbar $VERSION: $ZIP"
+shasum -a 256 "$ZIP"
