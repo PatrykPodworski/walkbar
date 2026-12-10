@@ -41,6 +41,12 @@ struct WalkbarApp: App {
         }
         .defaultSize(width: 720, height: 480)
         .defaultLaunchBehavior(.suppressed)
+
+        Window("Walks", id: WalksWindow.id) {
+            WalksWindow(pad: pad)
+        }
+        .defaultSize(width: 800, height: 560)
+        .defaultLaunchBehavior(.suppressed)
     }
 }
 

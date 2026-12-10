@@ -33,7 +33,9 @@ struct PanelView: View {
 
             SpeedReadout(status: pad.status)
 
-            WalkStats(status: pad.status, kcal: pad.kcal)
+            WalkStats(
+                seconds: pad.status?.seconds, distanceKm: pad.status?.distanceKm, steps: pad.status?.steps, kcal: pad.kcal
+            )
 
             TimelineView(.periodic(from: .now, by: 0.25)) { context in
                 MainButtonView(state: pad.mainButton(at: context.date), start: pad.start, pause: pad.pause, end: pad.end)
@@ -52,9 +54,9 @@ struct PanelView: View {
             Divider()
 
             HStack {
-                Button("Open log folder") {
-                    try? FileManager.default.createDirectory(at: Pad.logFolder, withIntermediateDirectories: true)
-                    NSWorkspace.shared.open(Pad.logFolder)
+                Button("Walks") {
+                    openWindow(id: WalksWindow.id)
+                    NSApp.activate()
                 }
                 .pointerOnHover()
                 .focusable(false)

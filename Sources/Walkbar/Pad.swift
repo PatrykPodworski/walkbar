@@ -8,6 +8,7 @@ final class Pad: NSObject, ObservableObject {
     static let logFolder = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Walkbar")
+    static let logPath = logFolder.appendingPathComponent("walks.jsonl")
 
     /// Moves the log folder of the app's former name to `logFolder`, so the walk log stays.
     /// Returns the error of a failed move.
@@ -64,13 +65,12 @@ final class Pad: NSObject, ObservableObject {
 
     override init() {
         moveMessage = Pad.moveFormerLogFolder().map { "Walk log: \($0.localizedDescription)" }
-        let logPath = Pad.logFolder.appendingPathComponent("walks.jsonl")
-        recorder = WalkRecorder(path: logPath)
+        recorder = WalkRecorder(path: Pad.logPath)
         recorder.body = BodyMetrics.stored
         super.init()
         logMessage = moveMessage
         garminSync = GarminSync(
-            recorder: recorder, logPath: logPath,
+            recorder: recorder, logPath: Pad.logPath,
             show: { [weak self] in self?.garminMessage = $0 },
             notify: { [weak self] in self?.notifier.post($0) }
         )
@@ -87,6 +87,10 @@ final class Pad: NSObject, ObservableObject {
             MainActor.assumeIsolated { self?.settingsChanged() }
         }
     }
+
+    var currentWalk: WalkLine? { recorder.currentWalk }
+
+    var walkEvents: [Event] { recorder.events }
 
     func setSpeed(_ kmh: Double) {
         command("speed", kmh)
