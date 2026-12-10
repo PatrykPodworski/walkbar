@@ -53,7 +53,7 @@ struct PanelView: View {
 
             Divider()
 
-            HStack {
+            HStack(spacing: 14) {
                 Button("Walks") {
                     openWindow(id: WalksWindow.id)
                     NSApp.activate()
@@ -103,7 +103,7 @@ struct PanelView: View {
 
     private var workoutsMenu: some View {
         let canStart = pad.canStartWorkout(at: Date())
-        return Menu("Workouts") {
+        return Menu {
             if library.entries.isEmpty {
                 Button("No workouts") {}
                     .disabled(true)
@@ -122,8 +122,12 @@ struct PanelView: View {
                 openWindow(id: WorkoutsWindow.id)
                 NSApp.activate()
             }
+        } label: {
+            Text("Workouts").foregroundStyle(.link)
         }
+        // A menu ignores the link button style and draws a grey button, so its label takes the link color.
         .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .pointerOnHover()
