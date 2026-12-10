@@ -33,7 +33,9 @@ struct PanelView: View {
 
             SpeedReadout(status: pad.status)
 
-            WalkStats(status: pad.status, kcal: pad.kcal)
+            WalkStats(
+                seconds: pad.status?.seconds, distanceKm: pad.status?.distanceKm, steps: pad.status?.steps, kcal: pad.kcal
+            )
 
             TimelineView(.periodic(from: .now, by: 0.25)) { context in
                 MainButtonView(state: pad.mainButton(at: context.date), start: pad.start, pause: pad.pause, end: pad.end)
@@ -51,10 +53,10 @@ struct PanelView: View {
 
             Divider()
 
-            HStack {
-                Button("Open log folder") {
-                    try? FileManager.default.createDirectory(at: Pad.logFolder, withIntermediateDirectories: true)
-                    NSWorkspace.shared.open(Pad.logFolder)
+            HStack(spacing: 14) {
+                Button("Walks") {
+                    openWindow(id: WalksWindow.id)
+                    NSApp.activate()
                 }
                 .pointerOnHover()
                 .focusable(false)
@@ -101,7 +103,7 @@ struct PanelView: View {
 
     private var workoutsMenu: some View {
         let canStart = pad.canStartWorkout(at: Date())
-        return Menu("Workouts") {
+        return Menu {
             if library.entries.isEmpty {
                 Button("No workouts") {}
                     .disabled(true)
@@ -120,8 +122,12 @@ struct PanelView: View {
                 openWindow(id: WorkoutsWindow.id)
                 NSApp.activate()
             }
+        } label: {
+            Text("Workouts").foregroundStyle(.link)
         }
+        // A menu ignores the link button style and draws a grey button, so its label takes the link color.
         .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .pointerOnHover()

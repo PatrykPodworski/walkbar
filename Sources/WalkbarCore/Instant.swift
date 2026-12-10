@@ -13,6 +13,10 @@ public struct Instant: Equatable, Comparable, Hashable, Sendable {
         milliseconds = Int((date.timeIntervalSince1970 * 1000).rounded(.down))
     }
 
+    public var date: Date {
+        Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+    }
+
     public var wholeSecond: Instant {
         Instant(milliseconds: milliseconds - millisecondOfSecond)
     }

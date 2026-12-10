@@ -34,6 +34,7 @@ Settings chooses what the menu bar item shows: the icon, the speed, the duration
 - During the pad's start countdown, the button shows `Starting 4` to `Starting 1`. A click on it sends a pause. The pad may ignore a pause during its countdown, so the app sends it again as soon as the belt runs. This also works for a start from the remote.
 - Keyboard, while the panel is open: `↑` and `↓` change the speed. No key starts, pauses or stops the belt. The panel's buttons do not take keyboard focus.
 - `Settings` in the footer opens the height and weight fields and the Garmin Connect push. The height is entered in centimeters, the weight in kilograms. `Done` returns to the controls.
+- `Walks` in the footer opens the window with your past walks. See [Walks](#walks).
 - `Workouts` in the footer lists the workouts and starts the one you pick. See [Workouts](#workouts).
 
 The app accepts speeds from 0.5 to 6.0 km/h.
@@ -89,6 +90,15 @@ Pick a workout in the `Workouts` menu. You can pick one when the belt runs, or w
 - The app saves each change at once when the whole workout passes the checks. While a field holds an invalid value, the error shows under it and the app saves nothing.
 - A new workout gets a file name from its name, such as `spacer-pod-gore.json` for "Spacer pod górę". A rename in the editor renames the file too, when you leave the name field or press Return. A name that is taken gets a number, such as `hill-2.json`. The app does not rename a file on load, so a file that an agent wrote keeps its name until you rename the workout in the editor. A rename of a running workout applies at once to the walk's `workout` key. Old walks keep the file name they had.
 - A file that the app cannot read shows only its error and `Delete`.
+
+## Walks
+
+`Walks` in the footer opens a window with every walk in the [walk log](#walk-log), newest first.
+
+- The list on the left shows the date, the start time, the belt time and the distance of each walk.
+- On the right are the totals of the selected walk, a chart of its speed over the minutes since the start, the average and top speed, the pauses, the workout and the Garmin activity. `Open activity` opens the walk on Garmin Connect. `Not sent` shows for a walk that the app did not push.
+- The walk in progress is at the top as `Now`, and its values update every second. It shows from its first second, but a walk shorter than 60 seconds leaves the list when it ends, because the log does not keep it. A walk that did not end with `Stop` in the panel stays `Now` until the belt has not moved for 10 minutes, or until a newer walk starts.
+- `Open log folder` is in the `…` menu under the list.
 
 ## Notifications
 
@@ -172,8 +182,8 @@ The app looks for `garmin` in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/loca
 
 ## Code
 
-- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log and its summary, the menu bar text, the workout files and their runner, and the Garmin push plan and garmin-cli runner.
-- `Sources/Walkbar`: the CoreBluetooth link (`Pad.swift`), the Garmin sync loop (`GarminSync.swift`), the workouts folder (`WorkoutLibrary.swift`), the SwiftUI panel and the workout editor.
+- `Sources/WalkbarCore`: logic without Bluetooth or UI. Command frames, status parsing, speed control, the walk log, its summary and the list of past walks, the menu bar text, the workout files and their runner, and the Garmin push plan and garmin-cli runner.
+- `Sources/Walkbar`: the CoreBluetooth link (`Pad.swift`), the Garmin sync loop (`GarminSync.swift`), the workouts folder (`WorkoutLibrary.swift`), the SwiftUI panel, the workout editor and the Walks window (`WalksWindow.swift`).
 
 ## Tests
 

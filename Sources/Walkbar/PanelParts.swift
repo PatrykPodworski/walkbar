@@ -30,14 +30,16 @@ struct SpeedReadout: View {
 
 /// Time, distance, steps and calories of the walk.
 struct WalkStats: View {
-    let status: Status?
+    let seconds: Int?
+    let distanceKm: Double?
+    let steps: Int?
     let kcal: Double?
 
     var body: some View {
         HStack {
-            stat("Time", status.map { StageInput.text(seconds: $0.seconds) })
-            stat("Distance", status.map { String(format: "%.2f km", $0.distanceKm) })
-            stat("Steps", status.map { String($0.steps) })
+            stat("Time", seconds.map(StageInput.text(seconds:)))
+            stat("Distance", distanceKm.map { String(format: "%.2f km", $0) })
+            stat("Steps", steps.map(String.init))
             stat("kcal", kcal.map { String(Int($0.rounded())) })
         }
     }
