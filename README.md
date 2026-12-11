@@ -17,6 +17,8 @@ The build needs the Swift toolchain (Command Line Tools) and macOS 15 or later. 
 
 The app is signed ad hoc, so each build is a new app to macOS, and the Bluetooth permission of the build before does not apply. `bin/relaunch` quits the running app, resets that permission and opens the new build. macOS then asks for Bluetooth access again. The belt keeps running during the restart, and the remote still works.
 
+`bin/install` copies the build to `/Applications/Walkbar.app` and opens it from there. An installed copy goes to the Trash. The script quits the running app and resets the Bluetooth permission in the same way as `bin/relaunch`. `bin/build-app` does not change the installed copy, so run `bin/install` again after a build to update it. `bin/relaunch` opens the copy in `build/`, not the installed one.
+
 The first launch moves an existing `~/Library/Application Support/WalkingPad` folder to `Walkbar`.
 
 ## Controls
