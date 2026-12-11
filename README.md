@@ -4,6 +4,21 @@ A macOS menu bar app for KingSmith WalkingPad treadmills. Built for the R2 Pro. 
 
 The pad accepts one Bluetooth connection. Close the KS Fit phone app first, or this app does not find the pad.
 
+## Install
+
+Walkbar needs macOS 15 or later, on an Apple silicon or an Intel Mac.
+
+1. Download [Walkbar.dmg](https://github.com/PatrykPodworski/walkbar/releases/latest/download/Walkbar.dmg) and open it.
+2. Drag `Walkbar` onto `Applications` in the window. Eject the disk image, and open Walkbar from `Applications`.
+3. macOS blocks the first open, because the app is not notarized by Apple. Notarization needs a paid Apple Developer membership. Close the message, then open System Settings > Privacy & Security, go to Security and click `Open Anyway`. The button is there for about an hour after you try to open the app.
+4. Allow Bluetooth when macOS asks. The walking figure in the menu bar opens the controls.
+
+To update, quit Walkbar, run this command in Terminal and do the steps again. The command resets the Bluetooth permission, because macOS does not carry it over to a new version.
+
+```sh
+tccutil reset BluetoothAlways ski.podwor.walkbar
+```
+
 ## Build and run
 
 ```sh
@@ -14,6 +29,8 @@ bin/relaunch
 The build needs the Swift toolchain (Command Line Tools) and macOS 15 or later. Xcode is not needed. macOS asks once for Bluetooth access.
 
 `bin/build-app` can run while the app runs. It builds the new app beside the old one and swaps them in one step, so the running app keeps its own files until it quits.
+
+`bin/package` makes `build/Walkbar.dmg`, the download for other people, with one app for Apple silicon and Intel Macs. Run it on an Apple silicon Mac. It also updates `build/Walkbar.app`.
 
 The app is signed ad hoc, so each build is a new app to macOS, and the Bluetooth permission of the build before does not apply. `bin/relaunch` quits the running app, resets that permission and opens the new build. macOS then asks for Bluetooth access again. The belt keeps running during the restart, and the remote still works.
 
