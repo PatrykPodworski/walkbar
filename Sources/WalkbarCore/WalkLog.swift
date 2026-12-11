@@ -66,12 +66,16 @@ struct Walk: Equatable {
 
 /// One line of `walks.jsonl`, with the values that other code reads.
 public struct WalkLine: Equatable, Sendable {
+    static let finishedAfterSeconds = 600.0
+
     public let startedAt: Instant
     public let endedAt: Instant
     public let seconds: Int
     public let distanceKm: Double
     public let steps: Int
     public let kcal: Int?
+    public let maxKmh: Double?
+    public let pausesSeconds: [Int]
     public let samplesFile: String?
     public var garmin: GarminRecord?
     public let workout: WorkoutRecord?
@@ -92,6 +96,8 @@ public struct WalkLine: Equatable, Sendable {
         self.distanceKm = distanceKm
         self.steps = steps
         kcal = record["kcal"] as? Int
+        maxKmh = record["max_kmh"] as? Double
+        pausesSeconds = (record["pauses"] as? [[String: Any]] ?? []).compactMap { $0["seconds"] as? Int }
         samplesFile = record["samples_file"] as? String
         garmin = GarminRecord(record["garmin"])
         workout = WorkoutRecord(record["workout"])
@@ -102,6 +108,22 @@ public struct WalkLine: Equatable, Sendable {
             else { return false }
             return at >= endedAt
         }
+    }
+
+    public var averageKmh: Double {
+        seconds > 0 ? distanceKm / Double(seconds) * 3600 : 0
+    }
+
+    /// The number of pauses and their total time, such as `2 (3:02)`.
+    public var pausesText: String {
+        guard !pausesSeconds.isEmpty else { return "None" }
+        return "\(pausesSeconds.count) (\(StageInput.text(seconds: pausesSeconds.reduce(0, +))))"
+    }
+
+    /// A walk is finished when the belt has not moved for 10 minutes, when a newer walk follows
+    /// it, or at once when it ended with the panel's Stop.
+    func isFinished(isLast: Bool, now: Instant) -> Bool {
+        !isLast || endedByStop || now.seconds(since: endedAt) >= WalkLine.finishedAfterSeconds
     }
 
     public static func read(_ path: URL) -> [WalkLine] {
@@ -137,7 +159,8 @@ public final class WalkRecorder {
     private var device: [(String, String)] = []
     private var walk: Walk?
     private var saved: Walk?
-    private var events: [Event] = []
+    /// The events of the current walk, with those that its samples file does not have yet.
+    public private(set) var events: [Event] = []
     private var savedEvents = 0
     private var lastSample: Event?
     private var pendingCommands: [(sentAt: Instant, event: Event)] = []
@@ -168,6 +191,12 @@ public final class WalkRecorder {
     public func currentKcal() -> Double? {
         guard let body, walk != nil, let previous, previous.seconds > 0 else { return nil }
         return Calories.kcal(events: events, body: body)
+    }
+
+    /// The walk that the pad's counters belong to, or else the last walk of the log. It is newer than
+    /// its line in the log, which a walk gets only after one minute.
+    public var currentWalk: WalkLine? {
+        walk.flatMap { WalkLine(line: line(of: $0)) }
     }
 
     public func setDevice(_ device: [(String, String)]) {
@@ -251,12 +280,7 @@ public final class WalkRecorder {
             if let last = lines.last, Walk(line: last)?.startedAt == walk.startedAt {
                 lines.removeLast()
             }
-            let kcal = body.map { [("kcal", JSON.int(Int(Calories.kcal(events: events, body: $0).rounded())))] } ?? []
-            let summary = walk.totals(timestamps) + kcal + WalkSummary(events: events).json(timestamps) + [
-                ("device", .object(device.map { ($0.0, .string($0.1)) })),
-                ("samples_file", .string(walk.samplesFile(timestamps))),
-            ] + (workout.map { [("workout", $0.json)] } ?? []) + (garmin.map { [("garmin", $0.json)] } ?? [])
-            lines.append(JSON.object(summary).text)
+            lines.append(line(of: walk))
             try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: path, options: .atomic)
             saved = walk
             savedWorkout = workout
@@ -264,6 +288,15 @@ public final class WalkRecorder {
         } catch {
             lastError = error
         }
+    }
+
+    private func line(of walk: Walk) -> String {
+        let kcal = body.map { [("kcal", JSON.int(Int(Calories.kcal(events: events, body: $0).rounded())))] } ?? []
+        let summary = walk.totals(timestamps) + kcal + WalkSummary(events: events).json(timestamps) + [
+            ("device", .object(device.map { ($0.0, .string($0.1)) })),
+            ("samples_file", .string(walk.samplesFile(timestamps))),
+        ] + (workout.map { [("workout", $0.json)] } ?? []) + (garmin.map { [("garmin", $0.json)] } ?? [])
+        return JSON.object(summary).text
     }
 
     private func addSample(_ status: Status, frame: String, at now: Instant) {

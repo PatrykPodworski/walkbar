@@ -31,14 +31,13 @@ public struct WalkSummary: Equatable, Sendable {
     public let linkGaps: [Span]
 
     public init(events: [Event]) {
-        var samples: [(at: Instant, kmh: Double)] = []
         var commands: [CommandRecord] = []
         var linkGaps: [Span] = []
         var lostAt: Instant?
         for event in events {
             switch event {
-            case .sample(let at, let status, _):
-                samples.append((at.wholeSecond, status.speedKmh))
+            case .sample:
+                break
             case .command(let at, let name, let kmh):
                 commands.append(CommandRecord(at: at.wholeSecond, name: name, kmh: kmh))
             case .link(let at, lost: true):
@@ -50,6 +49,7 @@ public struct WalkSummary: Equatable, Sendable {
                 }
             }
         }
+        let samples = WalkSummary.speeds(events)
         let runs = WalkSummary.speedRuns(samples)
         let moving = runs.indices.filter { runs[$0].kmh > 0 }
         maxKmh = samples.map(\.kmh).max() ?? 0.0
@@ -64,8 +64,15 @@ public struct WalkSummary: Equatable, Sendable {
         self.linkGaps = linkGaps
     }
 
+    static func speeds(_ events: [Event]) -> [(at: Instant, kmh: Double)] {
+        events.compactMap { event in
+            guard case .sample(let at, let status, _) = event else { return nil }
+            return (at.wholeSecond, status.speedKmh)
+        }
+    }
+
     /// Groups samples into runs of one speed. A run ends where the next run starts.
-    private static func speedRuns(_ samples: [(at: Instant, kmh: Double)]) -> [Segment] {
+    static func speedRuns(_ samples: [(at: Instant, kmh: Double)]) -> [Segment] {
         guard let last = samples.last else { return [] }
         let starts = samples.indices
             .filter { $0 == 0 || samples[$0].kmh != samples[$0 - 1].kmh }
