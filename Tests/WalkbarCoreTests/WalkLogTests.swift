@@ -121,6 +121,38 @@ private func recorder(_ path: URL) -> WalkRecorder {
         }
     }
 
+    @Test func aWrongStepCountInOneSampleDoesNotStartANewLine() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("walks.jsonl")
+        let recorder = recorder(path)
+        walk(recorder, 1...75)
+        recorder.record(status(75, stepsPerSecond: 4), frame: frame, at: at(80))
+        walk(recorder, 75...120, offset: 6)
+        recorder.flush()
+        let lines = WalkLine.read(path)
+        #expect(lines.map(\.startedAt) == [Instant(at(0))])
+        #expect(lines.map(\.seconds) == [120])
+        #expect(lines.map(\.steps) == [240])
+    }
+
+    @Test func aWrongStepCountBeforeALostLinkDoesNotStartANewLine() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("walkbar-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("walks.jsonl")
+        let first = recorder(path)
+        walk(first, 1...75)
+        first.record(status(75, stepsPerSecond: 4), frame: frame, at: at(76))
+        first.linkLost(at: at(77))
+        let restarted = recorder(path)
+        walk(restarted, 80...120, offset: 10)
+        restarted.flush()
+        let lines = WalkLine.read(path)
+        #expect(lines.map(\.startedAt) == [Instant(at(0))])
+        #expect(lines.map(\.seconds) == [120])
+        #expect(lines.map(\.steps) == [240])
+    }
+
     @Test func aPauseLongerThanTheWalkStaysOnOneLine() throws {
         try expectGolden("long_pause") { path in
             let recorder = recorder(path)

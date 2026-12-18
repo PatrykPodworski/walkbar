@@ -148,7 +148,7 @@ The KS Fit app does not record walks that this app controls, so the app keeps it
 - `commands` are the commands from the panel: `speed`, `start` (Start and Continue), `nudge`, `stop` (Pause) and `end` (Stop). A workout adds `stage` (the speed of a new stage on a running belt) and `hold` (the stage speed again after a change from the remote). A speed change from the physical remote shows only in `segments`.
 - `device` describes the Bluetooth module of the pad.
 - A walk gets its line after 60 seconds. The app rewrites the line every 30 seconds and when the belt stops.
-- A new line starts when the pad resets its counters.
+- A new line starts when the pad resets its counters: the belt time or the distance goes down. A step count that goes down does not start a new line, because the pad can report a wrong step count for one sample after a pause.
 - `workout` is on a walk that ran a workout: `{"name": "Hill intervals", "file": "hill-intervals.json", "stages_done": 3, "stages": 3, "ended": "completed"}`. `ended` is `completed` after the last stage, and `ended_early` otherwise. The key shows from the first write after the belt runs under the workout, with `ended_early`, so a walk during which the app quit reads as ended early. A second workout in the same walk replaces the key.
 - `garmin` is on a walk that the app pushed to Garmin Connect: `{"activity_id": 1234567890, "seconds": 1800}`. `seconds` is the belt time at the push. The key is always the last one.
 
