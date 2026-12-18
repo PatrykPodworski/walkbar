@@ -5,8 +5,10 @@ struct Counters: Equatable {
     let distanceKm: Double
     let steps: Int
 
-    func noneLower(than other: Counters) -> Bool {
-        seconds >= other.seconds && distanceKm >= other.distanceKm && steps >= other.steps
+    /// The steps do not count: after a pause the pad can report a wrong, higher step count in
+    /// one sample, and the steps then go down without a reset.
+    func continues(_ other: Counters) -> Bool {
+        seconds >= other.seconds && distanceKm >= other.distanceKm
     }
 }
 
@@ -35,7 +37,7 @@ struct Walk: Equatable {
             return true
         }
         let sessionStarted = now.adding(seconds: -counters.seconds)
-        return counters.noneLower(than: self.counters) && sessionStarted < endedAt
+        return counters.continues(self.counters) && sessionStarted < endedAt
     }
 
     func samplesFile(_ timestamps: Timestamps) -> String {
@@ -140,9 +142,10 @@ public struct WalkLine: Equatable, Sendable {
 /// Keeps one summary line per walk in a JSONL file, and one samples file per walk.
 ///
 /// The pad counts time, distance and steps per session. A walk is a run of
-/// samples in which no counter goes down. The samples file holds every sample
-/// that differs from the one before it, and the commands and link events
-/// between them. The summary line is calculated from the samples file.
+/// samples in which neither the time nor the distance goes down. The samples
+/// file holds every sample that differs from the one before it, and the
+/// commands and link events between them. The summary line is calculated from
+/// the samples file.
 public final class WalkRecorder {
     static let samplesFolder = "sessions"
     static let minWalkSeconds = 60
@@ -220,7 +223,7 @@ public final class WalkRecorder {
         }
         let sameWalk: Bool
         if let previous {
-            sameWalk = previous.seconds > 0 && counters.noneLower(than: previous)
+            sameWalk = previous.seconds > 0 && counters.continues(previous)
         } else {
             sameWalk = walk?.resumes(with: counters, at: at) ?? false
         }
