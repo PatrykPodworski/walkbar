@@ -37,9 +37,7 @@ struct PanelView: View {
                 seconds: pad.status?.seconds, distanceKm: pad.status?.distanceKm, steps: pad.status?.steps, kcal: pad.kcal
             )
 
-            TimelineView(.periodic(from: .now, by: 0.25)) { context in
-                MainButtonView(state: pad.mainButton(at: context.date), start: pad.start, pause: pad.pause, end: pad.end)
-            }
+            MainButtonView(state: pad.button, start: pad.start, pause: pad.pause, end: pad.end)
 
             if pad.workout != nil {
                 EndWorkoutButton(action: pad.endWorkout)
@@ -139,14 +137,14 @@ struct PanelView: View {
     }
 
     private var header: (text: String, color: Color) {
-        if pad.endFailed(at: Date()) { return ("The pad did not go to standby.", .red) }
+        if pad.endFailed { return ("The pad did not go to standby.", .red) }
         return (stateLabel, isRunning ? .accentColor : .secondary)
     }
 
     private var stateLabel: String {
         guard let status = pad.status else { return "Not connected" }
         if status.isRunning { return "Running" }
-        if case .starting = pad.mainButton(at: Date()) { return "Starting…" }
+        if case .starting = pad.button { return "Starting…" }
         return status.isPaused ? "Paused" : "Stopped"
     }
 }

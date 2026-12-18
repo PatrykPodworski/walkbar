@@ -25,7 +25,8 @@ final class Pad: NSObject, ObservableObject {
     }
 
     @Published private(set) var status: Status?
-    @Published private(set) var isStarting = false
+    @Published private(set) var button = MainButton.pause(enabled: false)
+    @Published private(set) var endFailed = false
     @Published private(set) var bluetoothMessage: String?
     @Published private(set) var logMessage: String?
     @Published private(set) var kcal: Double?
@@ -56,6 +57,7 @@ final class Pad: NSObject, ObservableObject {
     private var lastWrite = Date.distantPast
     private var writeTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
+    private var buttonTask: Task<Void, Never>?
     private var device: [String: String] = [:]
     private var activity: NSObjectProtocol?
     private var garminSync: GarminSync!
@@ -71,7 +73,7 @@ final class Pad: NSObject, ObservableObject {
         logMessage = moveMessage
         garminSync = GarminSync(
             recorder: recorder, logPath: Pad.logPath,
-            show: { [weak self] in self?.garminMessage = $0 },
+            show: { [weak self] in self?.publish(\.garminMessage, $0) },
             notify: { [weak self] in self?.notifier.post($0) }
         )
         garminSync.start()
@@ -134,12 +136,30 @@ final class Pad: NSObject, ObservableObject {
         finish(run)
     }
 
-    func mainButton(at date: Date) -> MainButton {
+    private func mainButton(at date: Date) -> MainButton {
         control.mainButton(status: status, now: Instant(date))
     }
 
-    func endFailed(at date: Date) -> Bool {
-        control.endFailed(now: Instant(date))
+    /// Publishes the button's state now, and again when it changes with time alone.
+    private func refreshButton() {
+        let now = Date()
+        publish(\.button, mainButton(at: now))
+        publish(\.endFailed, control.endFailed(now: Instant(now)))
+        buttonTask?.cancel()
+        buttonTask = control.nextButtonChange(after: Instant(now)).map { next in
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(next.date.timeIntervalSince(now)))
+                guard !Task.isCancelled else { return }
+                self?.refreshButton()
+            }
+        }
+    }
+
+    /// A `@Published` value redraws the views on every write, also of an equal value.
+    private func publish<Value: Equatable>(_ property: ReferenceWritableKeyPath<Pad, Value>, _ value: Value) {
+        if self[keyPath: property] != value {
+            self[keyPath: property] = value
+        }
     }
 
     func pause() {
@@ -155,6 +175,7 @@ final class Pad: NSObject, ObservableObject {
         guard !frames.isEmpty else { return }
         recorder.command(at: now, name: "end", kmh: 0)
         frames.forEach(send)
+        refreshButton()
         endWorkout()
     }
 
@@ -164,6 +185,7 @@ final class Pad: NSObject, ObservableObject {
         recorder.command(at: now, name: "nudge", kmh: nudge.kmh)
         workout?.commandSent(now: Instant(now))
         nudge.frames.forEach(send)
+        refreshButton()
     }
 
     private func command(_ name: String, _ kmh: Double) {
@@ -173,24 +195,24 @@ final class Pad: NSObject, ObservableObject {
         recorder.command(at: now, name: name, kmh: kmh)
         workout?.commandSent(now: Instant(now))
         frames.forEach(send)
-        isStarting = control.isStarting(now: Instant(now))
+        refreshButton()
     }
 
     private func received(_ frame: [UInt8]) {
         guard let status = Status(frame: frame) else { return }
         let now = Date()
-        self.status = status
+        publish(\.status, status)
         recorder.record(status, frame: frame, at: now)
-        kcal = recorder.currentKcal()
+        publish(\.kcal, recorder.currentKcal())
         let frames = control.statusReceived(status, now: Instant(now))
         if !frames.isEmpty {
             workout?.commandSent(now: Instant(now))
         }
         frames.forEach(send)
-        isStarting = control.isStarting(now: Instant(now))
+        refreshButton()
         // After `recorder.record`, which clears the workout key when a new walk starts.
         runWorkout(status, at: now)
-        logMessage = recorder.lastError.map { "Walk log: \($0.localizedDescription)" } ?? moveMessage
+        publish(\.logMessage, recorder.lastError.map { "Walk log: \($0.localizedDescription)" } ?? moveMessage)
     }
 
     private func runWorkout(_ status: Status, at now: Date) {
@@ -249,8 +271,8 @@ final class Pad: NSObject, ObservableObject {
         writer = nil
         status = nil
         kcal = nil
-        isStarting = false
         control.linkLost()
+        refreshButton()
         recorder.linkLost(at: Date())
         if let activity {
             ProcessInfo.processInfo.endActivity(activity)

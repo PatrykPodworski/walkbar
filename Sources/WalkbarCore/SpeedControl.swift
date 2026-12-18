@@ -61,6 +61,16 @@ public struct SpeedControl: Sendable {
         endAt != nil && !isEnding(now: now)
     }
 
+    /// The next time at which `mainButton` or `endFailed` can change without a new status or command.
+    public func nextButtonChange(after now: Instant) -> Instant? {
+        [
+            idleSince?.adding(seconds: SpeedControl.stopSettleSeconds),
+            lastStopAt?.adding(seconds: SpeedControl.stopSettleSeconds),
+            endAt?.adding(seconds: SpeedControl.endSeconds),
+            pendingKmh == nil ? nil : pendingUntil,
+        ].compactMap { $0 }.filter { $0 > now }.min()
+    }
+
     private func isEnding(now: Instant) -> Bool {
         endAt.map { now < $0.adding(seconds: SpeedControl.endSeconds) } ?? false
     }

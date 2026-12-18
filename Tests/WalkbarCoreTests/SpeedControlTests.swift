@@ -326,3 +326,46 @@ private func pausedControl() -> SpeedControl {
         #expect(!control.endFailed(now: at(12)))
     }
 }
+
+@Suite struct NextButtonChangeTests {
+    @Test func anIdleBeltChangesTheButtonOnceAfterTwoSeconds() {
+        var control = SpeedControl()
+        #expect(control.nextButtonChange(after: at(0)) == nil)
+        _ = control.statusReceived(belt(0), now: at(0))
+        #expect(control.nextButtonChange(after: at(0)) == at(2))
+        _ = control.statusReceived(belt(0), now: at(1))
+        #expect(control.nextButtonChange(after: at(1)) == at(2))
+        #expect(control.nextButtonChange(after: at(2)) == nil)
+    }
+
+    @Test func aPauseChangesTheButtonTwoSecondsLater() {
+        var control = pausedControl()
+        _ = control.setSpeed(0, status: idle(seconds: 120), now: at(10))
+        #expect(control.nextButtonChange(after: at(10)) == at(12))
+        #expect(control.nextButtonChange(after: at(12)) == nil)
+    }
+
+    @Test func aPendingStartChangesTheButtonWhenTheWaitEnds() {
+        var control = SpeedControl()
+        _ = control.setSpeed(4.0, status: stopped(), now: at(0))
+        #expect(control.nextButtonChange(after: at(0)) == at(15))
+        _ = control.statusReceived(running(0.8), now: at(5))
+        #expect(control.nextButtonChange(after: at(5)) == nil)
+    }
+
+    @Test func aStopChangesTheButtonAfterFiveSecondsWithoutStandby() {
+        var control = pausedControl()
+        _ = control.end(status: idle(seconds: 120), now: at(10))
+        #expect(control.nextButtonChange(after: at(10)) == at(15))
+        _ = control.statusReceived(idle(beltState: 4, mode: Mode.standby, seconds: 120), now: at(11))
+        #expect(control.nextButtonChange(after: at(11)) == nil)
+    }
+
+    @Test func theEarliestOfTwoChangesComesFirst() {
+        var control = SpeedControl()
+        _ = control.statusReceived(stopped(), now: at(0))
+        _ = control.setSpeed(4.0, status: stopped(), now: at(1))
+        #expect(control.nextButtonChange(after: at(1)) == at(2))
+        #expect(control.nextButtonChange(after: at(2)) == at(16))
+    }
+}
