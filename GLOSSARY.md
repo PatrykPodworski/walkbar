@@ -28,3 +28,9 @@ _Avoid_: Program, routine, plan
 **Stage**:
 One part of a workout: a speed, held for a duration or for a distance.
 _Avoid_: Segment, step, interval, phase
+
+## Apple Health
+
+**Health workout**:
+Apple Health's record of one exercise session, with its time, distance and calories. It is not a Workout.
+_Avoid_: Workout, activity
